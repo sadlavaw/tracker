@@ -680,9 +680,9 @@ const walletBal=w=>Math.round((w.base-walletSpent(w))*100)/100;
 const balCls=n=>n<0?' neg':'';
 function walletsCard(){
   const vis=S.wallets.filter(w=>!w.hide),tot=vis.reduce((a,w)=>a+walletBal(w),0),hid=S.wallets.length-vis.length;
-  return `<div class="card"><div class="sub">Мои деньги${hid?` · скрыто: ${hid}`:''}</div><div class="big${balCls(tot)}">${money(tot)}</div>
+  return {t:'Мои деньги',sub:hid?`скрыто: ${hid}`:'',h:`<div class="big${balCls(tot)}">${money(tot)}</div>
   <div class="wl">${S.wallets.map(w=>{const b=walletBal(w);return `<div class="wrow${w.hide?' hid':''}"><button type="button" class="wmain" data-act="wallet" data-id="${w.id}"><span class="we">${esc(w.e||'💰')}</span><span class="grow"><b>${esc(w.n)}</b></span><span class="wb${balCls(b)}">${money(b)}</span></button><button type="button" class="weye" data-act="wtog" data-id="${w.id}" aria-label="${w.hide?'Показать в общей сумме':'Скрыть из общей суммы'}" title="${w.hide?'Не учитывается в общей сумме':'Учитывается в общей сумме'}">${w.hide?'🙈':'👁'}</button></div>`}).join('')}
-  <button type="button" class="wrow add" data-act="wallet" data-id="">＋ Добавить кошелёк</button></div></div>`}
+  <button type="button" class="wrow add" data-act="wallet" data-id="">＋ Добавить кошелёк</button></div>`}}
 function walletSheet(id){
   const w=id?walletOf(id):null;const cur=w?walletBal(w):0;
   sheet(`<div class="shh"><h2>${w?'Кошелёк':'Новый кошелёк'}</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb">
@@ -716,9 +716,9 @@ const debtTxt=(n,b)=>b>0.004?'должен тебе':b<-0.004?'ты должен
 function debtsCard(){
   const rows=S.people.map(p=>({p,b:debtBal(p.id)}));
   const toMe=rows.reduce((a,r)=>r.b>0?a+r.b:a,0),iOwe=rows.reduce((a,r)=>r.b<0?a-r.b:a,0);
-  return `<div class="card"><div class="sub">Общие траты и долги</div>${rows.length?`<div class="big${iOwe>toMe?' neg':''}" style="font-size:22px">${toMe>0?`Тебе должны ${money(toMe)}`:iOwe>0?`Ты должен ${money(iOwe)}`:'Все квиты'}</div>${toMe>0&&iOwe>0?`<div class="sub">Ты должен ${money(iOwe)}</div>`:''}`:'<div class="sub" style="margin-top:4px">Делите траты с друзьями: при добавлении расхода выбери «Делим с…».</div>'}
+  return {t:'Общие траты и долги',sub:'',h:`${rows.length?`<div class="big${iOwe>toMe?' neg':''}" style="font-size:22px">${toMe>0?`Тебе должны ${money(toMe)}`:iOwe>0?`Ты должен ${money(iOwe)}`:'Все квиты'}</div>${toMe>0&&iOwe>0?`<div class="sub">Ты должен ${money(iOwe)}</div>`:''}`:'<div class="sub" style="margin-top:4px">Делите траты с друзьями: при добавлении расхода выбери «Делим с…».</div>'}
   <div class="wl">${rows.map(({p,b})=>`<button type="button" class="wrow" data-act="person" data-id="${p.id}"><span class="wmain"><span class="we">${esc((p.n[0]||'?').toUpperCase())}</span><span class="grow"><b>${esc(p.n)}</b><div class="sub">${debtTxt(p.n,b)}</div></span><span class="wb${b<0?' neg':b>0?' pos':''}">${b===0?'':money(Math.abs(b))}</span></span></button>`).join('')}
-  <button type="button" class="wrow add" data-act="person" data-id="">＋ Добавить человека</button></div></div>`}
+  <button type="button" class="wrow add" data-act="person" data-id="">＋ Добавить человека</button></div>`}}
 function personSheet(id){
   const p=id?personOf(id):null,b=p?debtBal(p.id):0;
   let hist='';
@@ -762,7 +762,7 @@ function expView(){
   const avg=elapsed?tot/elapsed:0,prev=sumE(monthExp(shiftMonth(m,-1)));
   const delta=prev?Math.round((tot-prev)/prev*100):null;
   const bud=+S.set.budget||0;
-  let h=walletsCard()+debtsCard()+`<div class="card"><div class="sub">Потрачено за месяц</div><div class="big">${money(tot)}</div>
+  let h=xcar('c0',[walletsCard(),debtsCard()])+`<div class="card"><div class="sub">Потрачено за месяц</div><div class="big">${money(tot)}</div>
    <div class="sub" style="margin-top:4px">${delta==null?'нет данных за прошлый месяц':`${delta>0?'▲':delta<0?'▼':'='} ${Math.abs(delta)}% к прошлому месяцу`}</div>
    ${bud?`<div class="pbar"><i class="${tot>bud?'over':''}" style="width:${Math.min(100,tot/bud*100)}%"></i></div><div class="sub" style="margin-top:6px">${tot>bud?`Перерасход ${money(tot-bud)}`:`Осталось ${money(bud-tot)}`} из ${money(bud)}</div>`:''}</div>
   <div class="grid3"><div class="st"><b>${money(Math.round(avg))}</b><span>в день</span></div><div class="st"><b>${isCur&&elapsed?money(Math.round(avg*nd)):'—'}</b><span>прогноз на месяц</span></div><div class="st"><b>${list.length}</b><span>трат</span></div></div>`;
@@ -1384,7 +1384,7 @@ document.addEventListener('visibilitychange',()=>{
 try{tg&&tg.onEvent&&tg.onEvent('activated',syncAll)}catch(e){}
 addEventListener('focus',()=>{if(document.visibilityState==='visible')syncAll()});
 setInterval(()=>{if(document.visibilityState==='visible'&&!document.body.classList.contains('lock'))syncAll()},45000);
-const VERSION='2026-11-30.6';
+const VERSION='2026-11-30.7';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
