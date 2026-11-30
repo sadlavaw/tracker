@@ -130,6 +130,10 @@ button.inp{text-align:left;font-weight:600;font-variant-numeric:tabular-nums;cur
 .wrow .wmain{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:11px 0;text-align:left;font-size:15px}
 .wrow .weye{flex:none;width:36px;height:36px;border-radius:10px;font-size:16px;opacity:.9}
 .wb.pos{color:#2f9e44}
+.spb{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:8px;background:color-mix(in srgb,var(--ac) 16%,transparent);color:var(--ac);font-size:11px;font-weight:600;vertical-align:1px;white-space:nowrap}
+.spb.o{background:color-mix(in srgb,#e8590c 16%,transparent);color:#e8590c}
+.amtc{display:flex;flex-direction:column;align-items:flex-end;flex:none}
+.spm{font-size:11px;color:var(--mu);font-weight:400}
 .wrow.hid .wmain{opacity:.45}.wrow.hid .weye{opacity:.6}
 button.wrow.add{padding:11px 0 2px;display:block;text-align:left}
 .more{display:inline-block;margin:10px 0 0;padding:7px 12px;border-radius:10px;background:var(--cell);color:var(--ac);font-weight:600;font-size:13px}
@@ -710,6 +714,8 @@ function fullSheet(k){
 /* ---------- общие траты и долги ---------- */
 const personOf=id=>S.people.find(p=>p.id===id)||null;
 const pname=id=>{const p=personOf(id);return p?p.n:'?'};
+const spBadge=e=>{const sp=e.sp;if(!sp||!sp.w||!sp.w.length)return '';const n=sp.w.length+1;return `<span class="spb${sp.by==='me'?'':' o'}">👥 ${sp.by==='me'?'общак ÷'+n:'платил '+esc(pname(sp.by))}</span>`};
+const spShare=e=>{const sp=e.sp;if(!sp||!sp.w||!sp.w.length)return '';return `<small class="spm">твоя доля ${money(Math.round(my(e)*100)/100)}</small>`};
 const spTag=e=>{const sp=e.sp;if(!sp||!sp.w||!sp.w.length)return '';const n=sp.w.length+1;return sp.by==='me'?`общак ÷${n}`:`платил ${pname(sp.by)}`};
 function debtBal(pid){let b=0;S.expenses.forEach(e=>{const sp=e.sp;if(!sp||!sp.w||!sp.w.length)return;const sh=e.amount/(sp.w.length+1);if(sp.by==='me'){if(sp.w.includes(pid))b+=sh}else if(sp.by===pid)b-=sh});S.settle.forEach(t=>{if(t.p===pid)b-=t.amt});return Math.round(b*100)/100}
 const debtTxt=(n,b)=>b>0.004?'должен тебе':b<-0.004?'ты должен ему/ей':'квиты';
@@ -801,8 +807,8 @@ const safeLogo=l=>typeof l==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Z
 const stile=(st,sm)=>{if(!st)return '';const lg=safeLogo(st.logo);return `<span class="stile${sm?' sm':''}"${lg?'':` style="background:hsl(${hueOf(st.n)} 30% 46%)"`}>${lg?`<img src="${lg}" alt="">`:esc(monoOf(st.n))}</span>`};
 const qtyStr=e=>e.qty?fmtN(e.qty)+(e.unit?' '+e.unit:''):'';
 const etile=e=>{const st=storeOf(e.store);if(st)return stile(st,true);const c=catOf(e.cat);return `<div class="dot crow" style="width:34px;height:34px;border-radius:11px;background:color-mix(in srgb,${c.c} 18%,transparent);display:flex;align-items:center;justify-content:center;flex:none">${esc(c.e)}</div>`};
-const expRow=e=>{const c=catOf(e.cat),st=storeOf(e.store);const sub=[c.n,st&&st.n,qtyStr(e),spTag(e)].filter(Boolean).map(esc).join(' · ');
-  return `<button class="ex" data-act="eexp" data-id="${e.id}">${etile(e)}<div class="grow" style="flex:1;min-width:0"><div class="nm">${esc(e.note||c.n)}</div><div class="sub">${sub}</div></div><b>${money(e.amount)}</b></button>`};
+const expRow=e=>{const c=catOf(e.cat),st=storeOf(e.store);const sub=[c.n,st&&st.n,qtyStr(e)].filter(Boolean).map(esc).join(' · ');
+  return `<button class="ex" data-act="eexp" data-id="${e.id}">${etile(e)}<div class="grow" style="flex:1;min-width:0"><div class="nm">${esc(e.note||c.n)}${spBadge(e)}</div><div class="sub">${sub}</div></div><span class="amtc"><b>${money(e.amount)}</b>${spShare(e)}</span></button>`};
 
 /* calculator: safe expression parser (no eval) */
 function calc(str){
@@ -1384,7 +1390,7 @@ document.addEventListener('visibilitychange',()=>{
 try{tg&&tg.onEvent&&tg.onEvent('activated',syncAll)}catch(e){}
 addEventListener('focus',()=>{if(document.visibilityState==='visible')syncAll()});
 setInterval(()=>{if(document.visibilityState==='visible'&&!document.body.classList.contains('lock'))syncAll()},45000);
-const VERSION='2026-11-30.7';
+const VERSION='2026-11-30.8';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
