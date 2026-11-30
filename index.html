@@ -124,6 +124,12 @@ button.inp{text-align:left;font-weight:600;font-variant-numeric:tabular-nums;cur
 .dots i{width:6px;height:6px;border-radius:50%;background:var(--cell)}
 .dots i.on{background:var(--ac)}
 .big{font-size:32px;font-weight:700;letter-spacing:-.03em}
+.big.neg,.wb.neg{color:var(--dng)}
+.wl{margin-top:10px;display:flex;flex-direction:column}
+.wrow{display:flex;align-items:center;gap:12px;width:100%;padding:11px 0;border-top:1px solid var(--ln);text-align:left;font-size:15px}
+.wrow .we{width:34px;height:34px;border-radius:11px;background:var(--cell);display:flex;align-items:center;justify-content:center;font-size:18px}
+.wrow .wb{font-weight:600;font-variant-numeric:tabular-nums}
+.wrow.add{color:var(--ac);font-weight:600;padding-bottom:2px}
 .pbar{height:8px;background:var(--cell);border-radius:8px;overflow:hidden;margin-top:12px}
 .pbar i{display:block;height:100%;background:var(--ac);border-radius:8px}
 .pbar i.over{background:var(--dng)}
@@ -269,8 +275,9 @@ const defCats=()=>[
  {id:'health',n:'Здоровье',e:'💊',c:'#e03131'},{id:'fun',n:'Развлечения',e:'🎮',c:'#d6336c'},
  {id:'study',n:'Учёба',e:'📚',c:'#0ca678'},{id:'other',n:'Другое',e:'🧾',c:'#868e96'}];
 const defStores=()=>[['lidl','Lidl'],['aldi','Aldi'],['dm','DM'],['rossmann','Rossmann'],['rewe','Rewe'],['mixmarkt','Mix Markt'],['netto','Netto'],['penny','Penny'],['kaufland','Kaufland'],['mediamarkt','MediaMarkt'],['kik','KiK'],['tedi','TEDi']].map(([id,n])=>({id,n}));
-const fresh=()=>({v:1,tasks:[],habits:[],logs:{},expenses:[],cats:defCats(),watch:[],stores:defStores(),set:{cur:'€',budget:0},ts:0});
-function valid(o){const ok=o&&o.v===1&&Array.isArray(o.tasks)&&Array.isArray(o.habits)&&o.logs&&Array.isArray(o.expenses)&&Array.isArray(o.cats)&&o.set;if(ok&&!Array.isArray(o.watch))o.watch=[];if(ok&&!Array.isArray(o.stores))o.stores=defStores();return ok}
+const defWallets=()=>[{id:'card',n:'Карта',e:'💳',base:0},{id:'cash',n:'Наличные',e:'💶',base:0}];
+const fresh=()=>({v:1,wallets:defWallets(),tasks:[],habits:[],logs:{},expenses:[],cats:defCats(),watch:[],stores:defStores(),set:{cur:'€',budget:0},ts:0});
+function valid(o){const ok=o&&o.v===1&&Array.isArray(o.tasks)&&Array.isArray(o.habits)&&o.logs&&Array.isArray(o.expenses)&&Array.isArray(o.cats)&&o.set;if(ok&&!Array.isArray(o.watch))o.watch=[];if(ok&&!Array.isArray(o.stores))o.stores=defStores();if(ok&&!Array.isArray(o.wallets))o.wallets=defWallets();return ok}
 function load(){try{const r=JSON.parse(localStorage.getItem(KEY));if(valid(r))return r}catch(e){}return fresh()}
 let S=load();
 function save(){S.ts=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}cloudSoon()}
@@ -308,6 +315,7 @@ function mergeState(a,b){
   const addMissing=(arr,from)=>{const ids=new Set(arr.map(x=>x.id));from.forEach(x=>{if(!ids.has(x.id))arr.push(x)})};
   addMissing(out.tasks,lo.tasks);addMissing(out.expenses,lo.expenses);addMissing(out.cats,lo.cats);if(!Array.isArray(out.watch))out.watch=[];addMissing(out.watch,lo.watch||[]);
   if(!Array.isArray(out.stores))out.stores=defStores();addMissing(out.stores,lo.stores||[]);(lo.stores||[]).forEach(ls=>{const os=out.stores.find(x=>x.id===ls.id);if(os&&!os.logo&&ls.logo)os.logo=ls.logo});
+  if(!Array.isArray(out.wallets))out.wallets=defWallets();addMissing(out.wallets,lo.wallets||[]);
   const key=h=>h.type+'|'+String(h.name).trim().toLowerCase();
   const map={};
   lo.habits.forEach(h=>{
@@ -577,13 +585,30 @@ const shiftMonth=(m,n)=>{const [y,mo]=m.split('-').map(Number);const d=new Date(
 function dayMap(){const o={};S.expenses.forEach(e=>{o[e.date]=(o[e.date]||0)+e.amount});return o}
 function car(id,sl){sl=sl.filter(Boolean);if(sl.length<2)return sl.join('');
   return `<div class="slides" data-car="${id}">${sl.map(x=>`<div class="slide">${x}</div>`).join('')}</div><div class="dots" data-dots="${id}">${sl.map((_,i)=>`<i class="${i===(V.car&&V.car[id]||0)?'on':''}"></i>`).join('')}</div>`}
+const walletOf=id=>id?(S.wallets.find(w=>w.id===id)||null):null;
+const walletBal=w=>Math.round((w.base-S.expenses.reduce((a,e)=>e.acc===w.id?a+e.amount:a,0))*100)/100;
+const balCls=n=>n<0?' neg':'';
+function walletsCard(){
+  const tot=S.wallets.reduce((a,w)=>a+walletBal(w),0);
+  return `<div class="card"><div class="sub">Мои деньги</div><div class="big${balCls(tot)}">${money(tot)}</div>
+  <div class="wl">${S.wallets.map(w=>{const b=walletBal(w);return `<button type="button" class="wrow" data-act="wallet" data-id="${w.id}"><span class="we">${esc(w.e||'💰')}</span><span class="grow"><b>${esc(w.n)}</b></span><span class="wb${balCls(b)}">${money(b)}</span></button>`}).join('')}
+  <button type="button" class="wrow add" data-act="wallet" data-id="">＋ Добавить кошелёк</button></div></div>`}
+function walletSheet(id){
+  const w=id?walletOf(id):null;const cur=w?walletBal(w):0;
+  sheet(`<div class="shh"><h2>${w?'Кошелёк':'Новый кошелёк'}</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb">
+  <label>Название</label><input id="w_n" class="inp" maxlength="30" autocomplete="off" placeholder="Например: Карта" value="${w?esc(w.n):''}">
+  <label>${w?'Остаток сейчас':'Сколько денег сейчас'}</label><input id="w_b" class="inp" inputmode="decimal" autocomplete="off" placeholder="0" value="${w?fmtIn(cur):''}">
+  ${w?`<label>Пополнить на</label><input id="w_p" class="inp" inputmode="decimal" autocomplete="off" placeholder="например, зарплата или снял с карты">`:''}
+  <div class="sub" style="margin-top:10px">Новые траты, привязанные к этому кошельку, автоматически вычитаются из остатка. Можно писать выражения: 100−20,5.</div></div>
+  <div class="sfoot"><button class="btn pri grow" data-act="saveWallet" data-id="${id||''}">Сохранить</button>${w?`<button class="btn dng" data-act="delWallet" data-id="${id}">Удалить</button>`:''}</div>`,null,'sh2');
+}
 function expView(){
   const m=V.month,list=monthExp(m),tot=sumE(list),nd=daysIn(m),cm=today().slice(0,7),isCur=m===cm;
   const elapsed=isCur?+today().slice(8):(m>cm?0:nd);
   const avg=elapsed?tot/elapsed:0,prev=sumE(monthExp(shiftMonth(m,-1)));
   const delta=prev?Math.round((tot-prev)/prev*100):null;
   const bud=+S.set.budget||0;
-  let h=`<div class="card"><div class="sub">Потрачено за месяц</div><div class="big">${money(tot)}</div>
+  let h=walletsCard()+`<div class="card"><div class="sub">Потрачено за месяц</div><div class="big">${money(tot)}</div>
    <div class="sub" style="margin-top:4px">${delta==null?'нет данных за прошлый месяц':`${delta>0?'▲':delta<0?'▼':'='} ${Math.abs(delta)}% к прошлому месяцу`}</div>
    ${bud?`<div class="pbar"><i class="${tot>bud?'over':''}" style="width:${Math.min(100,tot/bud*100)}%"></i></div><div class="sub" style="margin-top:6px">${tot>bud?`Перерасход ${money(tot-bud)}`:`Осталось ${money(bud-tot)}`} из ${money(bud)}</div>`:''}</div>
   <div class="grid3"><div class="st"><b>${money(Math.round(avg))}</b><span>в день</span></div><div class="st"><b>${isCur&&elapsed?money(Math.round(avg*nd)):'—'}</b><span>прогноз на месяц</span></div><div class="st"><b>${list.length}</b><span>трат</span></div></div>`;
@@ -667,7 +692,7 @@ function stRefresh(){const b=$('#stsel');if(!b)return;const st=storeOf(gv('store
 const setOn=(g,v)=>document.querySelectorAll(`.sh [data-g="${g}"]`).forEach(x=>x.classList.toggle('on',x.dataset.v===v));
 function expSheet(id){
   const e=id?S.expenses.find(x=>x.id===id):null;
-  const x=e||{amount:'',cat:S.cats[0]?S.cats[0].id:'other',note:'',date:today(),store:null,qty:null,unit:null};
+  const x=e||{amount:'',cat:S.cats[0]?S.cats[0].id:'other',note:'',date:today(),store:null,qty:null,unit:null,acc:walletOf(S.set.acc)?S.set.acc:(S.wallets[0]?S.wallets[0].id:null)};
   sheet(`<div class="shh"><h2>${e?'Расход':'Новый расход'}</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb">
   <div class="amt"><input id="f_a" class="inp big-in" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0" value="${e?fmtIn(x.amount):''}"><i>${esc(S.set.cur)}</i></div>
   <div class="ops">${['+','−','×','÷',','].map(o=>`<button type="button" data-keep data-act="op" data-v="${o}">${o}</button>`).join('')}<button type="button" data-keep data-act="opdel" aria-label="Стереть">⌫</button></div>
@@ -675,6 +700,7 @@ function expSheet(id){
   <label>Название</label><input id="f_nt" class="inp" maxlength="60" autocomplete="off" placeholder="Например: батон" value="${esc(x.note)}"><div id="sugg" class="sugg"></div>
   <label>Количество</label><div class="qrow"><input id="f_q" class="inp" inputmode="decimal" autocomplete="off" placeholder="—" value="${x.qty?fmtIn(x.qty):''}"><div class="units">${UNITS.map(u=>`<button type="button" class="chip${x.unit===u?' on':''}" data-act="pickOne" data-g="unit" data-v="${u}">${u}</button>`).join('')}</div></div>
   <label>Магазин</label><button type="button" class="stsel" id="stsel" data-act="stToggle"></button><div class="stg" id="stg" hidden>${S.stores.map(st=>`<button type="button" class="stb${x.store===st.id?' on':''}" data-act="pickStore" data-g="store" data-v="${st.id}">${stile(st)}<span class="n">${esc(st.n)}</span></button>`).join('')}</div>
+  <label>Списать с</label><div class="chips">${S.wallets.map(w=>`<button type="button" class="chip${x.acc===w.id?' on':''}" data-act="pickOne" data-g="acc" data-v="${w.id}">${esc(w.e||'')} ${esc(w.n)}</button>`).join('')}</div>
   <label>Категория</label><div class="chips">${S.cats.map(c=>`<button type="button" class="chip${x.cat===c.id?' on':''}" data-act="pick" data-g="cat" data-v="${c.id}">${esc(c.e)} ${esc(c.n)}</button>`).join('')}</div>
   <label>Дата</label><input id="f_d" class="inp" type="date" value="${x.date}"></div>
   <div class="sfoot"><button class="btn pri grow" data-act="saveExp" data-id="${id||''}">Сохранить</button>${e?`<button class="btn dng" data-act="delExp" data-id="${id}">Удалить</button>`:''}</div>`,
@@ -1034,13 +1060,23 @@ ACT.clrDay=t=>{setVal(S.habits.find(x=>x.id===t.dataset.id),t.dataset.d,null);cl
 /* expenses */
 ACT.mn=t=>{let m=shiftMonth(V.month,+t.dataset.n);if(m>today().slice(0,7))m=today().slice(0,7);V.month=m;render();scrollTo(0,0)};
 ACT.newExp=()=>expSheet(null);
+ACT.wallet=t=>walletSheet(t.dataset.id||null);
+ACT.saveWallet=t=>{
+  const n=$('#w_n').value.trim();if(!n)return toast('Введи название');
+  const bi=$('#w_b').value.trim(),b=bi===''?0:calc(bi);if(b==null)return toast('Не понял сумму остатка');
+  const pi=$('#w_p')?$('#w_p').value.trim():'',p=pi===''?0:calc(pi);if(p==null)return toast('Не понял сумму пополнения');
+  const id=t.dataset.id;let w=id?walletOf(id):null;
+  if(!w){w={id:uid(),n,e:'💰',base:0};S.wallets.push(w)}
+  w.n=n;const spent=S.expenses.reduce((a,e)=>e.acc===w.id?a+e.amount:a,0);
+  w.base=Math.round((b+p+spent)*100)/100;save();closeSheet();hap();render()};
+ACT.delWallet=t=>ask('Удалить кошелёк? Траты останутся, но перестанут списываться.',()=>{S.wallets=S.wallets.filter(w=>w.id!==t.dataset.id);save();closeSheet();render()});
 ACT.eexp=t=>expSheet(t.dataset.id);
 ACT.saveExp=t=>{
   const a=calc($('#f_a').value);if(!(a>0))return toast('Введи сумму, например 12,5 или 2+1');
   const q=numVal($('#f_q').value);
-  const o={amount:a,cat:gv('cat')||'other',note:$('#f_nt').value.trim(),date:$('#f_d').value||today(),store:gv('store')||null,qty:q>0?q:null,unit:q>0?(gv('unit')||'шт'):null};
+  const o={amount:a,cat:gv('cat')||'other',note:$('#f_nt').value.trim(),date:$('#f_d').value||today(),store:gv('store')||null,qty:q>0?q:null,unit:q>0?(gv('unit')||'шт'):null,acc:gv('acc')||null};
   const id=t.dataset.id;if(id)Object.assign(S.expenses.find(e=>e.id===id),o);else S.expenses.push({id:uid(),...o});
-  V.month=o.date.slice(0,7);save();closeSheet();hap();render();
+  if(!id)S.set.acc=o.acc||'';V.month=o.date.slice(0,7);save();closeSheet();hap();render();
 };
 ACT.stToggle=t=>{const g=$('#stg');g.hidden=!g.hidden;t.classList.toggle('open',!g.hidden);hap()};
 ACT.pickStore=t=>{const was=t.classList.contains('on');document.querySelectorAll('.sh [data-g="store"]').forEach(x=>x.classList.remove('on'));if(!was)t.classList.add('on');stRefresh();$('#stg').hidden=true;$('#stsel').classList.remove('open');hap()};
@@ -1153,7 +1189,7 @@ function pullInbox(){
       }else if(it.kind==='expense'){
         if(S.expenses.some(e=>e.id===id))return;
         const cat=S.cats.some(c=>c.id==='other')?'other':(S.cats[0]?S.cats[0].id:'other');
-        S.expenses.push({id,amount:Math.round(+it.amount*100)/100,cat,note:String(it.text||'').slice(0,60),date:base});n++;
+        S.expenses.push({id,amount:Math.round(+it.amount*100)/100,cat,note:String(it.text||'').slice(0,60),date:base,acc:walletOf(S.set.acc)?S.set.acc:(S.wallets[0]?S.wallets[0].id:null)});n++;
       }
     });
     if(n){save();refresh();toast(`Из чата добавлено: ${n}`)}
@@ -1167,7 +1203,7 @@ document.addEventListener('visibilitychange',()=>{
   else if(cs()&&S.ts!==getSynced()){clearTimeout(ct);cloudSave()}
 });
 try{tg&&tg.onEvent&&tg.onEvent('activated',syncAll)}catch(e){}
-const VERSION='2026-11-28.4';
+const VERSION='2026-11-30.1';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
