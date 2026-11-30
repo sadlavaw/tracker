@@ -285,22 +285,39 @@ const V={tab:'home',homeView:0,taskTab:'all',watchTab:'plan',watchKind:'all',las
 
 /* ---------- Telegram CloudStorage backup ---------- */
 const cs=()=>(tg&&tg.isVersionAtLeast&&tg.isVersionAtLeast('6.9')&&tg.CloudStorage)||null;
+let saving=false,saveAgain=false,saveCbs=[];
+const bkKeys=(m)=>{const k=[];for(let i=0;i<m.n;i++)k.push(m.g?`bk_${m.g}_${i}`:'bk'+i);return k};
 function cloudSave(cb){
   const c=cs();if(!c){cb&&cb(false);return}
-  const snap=S.ts;const parts=chunk(JSON.stringify(S),3000);let left=parts.length+1,ok=true;
-  const fin=e=>{if(e)ok=false;if(--left===0){if(ok)setSynced(snap);if(cb)cb(ok)}};
-  parts.forEach((p,i)=>c.setItem('bk'+i,p,fin));
-  c.setItem('bkmeta',JSON.stringify({n:parts.length,ts:S.ts}),fin);
+  if(cb)saveCbs.push(cb);
+  if(saving){saveAgain=true;return}
+  saving=true;saveAgain=false;
+  const snap=S.ts,json=JSON.stringify(S),parts=chunk(json,3000),g=Date.now().toString(36);
+  const end=ok=>{saving=false;if(saveAgain){cloudSave();return}const cbs=saveCbs;saveCbs=[];cbs.forEach(f=>{try{f(ok)}catch(_){}})};
+  c.getItem('bkmeta',(e0,old)=>{
+    let om=null;try{om=old?JSON.parse(old):null}catch(_){}
+    let left=parts.length,ok=true;
+    const afterParts=()=>{
+      if(!ok){end(false);return}
+      c.setItem('bkmeta',JSON.stringify({n:parts.length,ts:S.ts,g,len:json.length}),e=>{
+        if(e){end(false);return}
+        setSynced(snap);
+        if(om&&om.n){try{c.removeItems(bkKeys(om),()=>{})}catch(_){}}
+        end(true);
+      });
+    };
+    parts.forEach((p,i)=>c.setItem(`bk_${g}_${i}`,p,e=>{if(e)ok=false;if(--left===0)afterParts()}));
+  });
 }
 function cloudLoad(cb){
   const c=cs();if(!c){cb(null);return}
   c.getItem('bkmeta',(e,m)=>{
     if(e||!m){cb(null);return}
     let meta;try{meta=JSON.parse(m)}catch(_){cb(null);return}
-    const keys=[];for(let i=0;i<meta.n;i++)keys.push('bk'+i);
+    const keys=bkKeys(meta);
     c.getItems(keys,(e2,r)=>{
       if(e2||!r){cb(null);return}
-      try{const o=JSON.parse(keys.map(k=>r[k]||'').join(''));cb(valid(o)?o:null)}catch(_){cb(null)}
+      try{const str=keys.map(k=>r[k]||'').join('');if(meta.len&&str.length!==meta.len){cb(null);return}const o=JSON.parse(str);cb(valid(o)?o:null)}catch(_){cb(null)}
     });
   });
 }
@@ -1284,7 +1301,7 @@ document.addEventListener('visibilitychange',()=>{
 try{tg&&tg.onEvent&&tg.onEvent('activated',syncAll)}catch(e){}
 addEventListener('focus',()=>{if(document.visibilityState==='visible')syncAll()});
 setInterval(()=>{if(document.visibilityState==='visible'&&!document.body.classList.contains('lock'))syncAll()},45000);
-const VERSION='2026-11-30.3';
+const VERSION='2026-11-30.4';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
