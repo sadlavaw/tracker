@@ -585,6 +585,70 @@ const shiftMonth=(m,n)=>{const [y,mo]=m.split('-').map(Number);const d=new Date(
 function dayMap(){const o={};S.expenses.forEach(e=>{o[e.date]=(o[e.date]||0)+e.amount});return o}
 function car(id,sl){sl=sl.filter(Boolean);if(sl.length<2)return sl.join('');
   return `<div class="slides" data-car="${id}">${sl.map(x=>`<div class="slide">${x}</div>`).join('')}</div><div class="dots" data-dots="${id}">${sl.map((_,i)=>`<i class="${i===(V.car&&V.car[id]||0)?'on':''}"></i>`).join('')}</div>`}
+/* ---------- импорт расходов из заметок ---------- */
+function parseNotes(text,todayStr){
+  const num=x=>parseFloat(String(x).replace(',','.'));
+  const items=[],skipped=[],totals={},negs={};let y=+todayStr.slice(0,4),cur=null,lastM=0,hy=null;
+  const hm=text.match(/(?:^|\n)\s*[^\n\d]*?(\d{1,2})[.](\d{1,2})[.](\d{2,4})/);
+  const lines=text.replace(/\r/g,'').split('\n');
+  if(hm){hy=+hm[3];if(hy<100)hy+=2000;y=hy}
+  const fixY=(d,m)=>{if(hy==null){const c=new Date(todayStr+'T00:00:00');const t=new Date(y,m-1,d);if(t>c)return y-1}return y};
+  for(let raw of lines){
+    let l=raw.replace(/^[\s•·\u2022*]+/,'').trim();
+    const neg=/^\s*[-–−]\s*\d/.test(raw.replace(/^[\s•·•*]+/,''));
+    if(!l)continue;
+    const dm=l.match(/^(\d{1,2})[.](\d{1,2})(?:[.](\d{2,4}))?$/);
+    if(dm&&!/\s/.test(l)){
+      const d=+dm[1],m=+dm[2];if(d<1||d>31||m<1||m>12){skipped.push(raw.trim());continue}
+      let yy=dm[3]?(+dm[3]<100?2000+ +dm[3]:+dm[3]):null;
+      if(yy==null){if(hy!=null){yy=y;if(lastM&&m<lastM)yy=++y;}else yy=fixY(d,m)}
+      lastM=m;cur=`${yy}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;continue}
+    if(/^(расходы\s+с|за\s+неделю)/i.test(l)||/^\D/.test(l)&&!/^[-–−]/.test(l)){if(!/^расходы\s+с/i.test(l))skipped.push(raw.trim());continue}
+    const tm=l.match(/^(\d+(?:[.,]\d+)?)\s*€(?:\s*\((\d+(?:[.,]\d+)?)\))?/);
+    if(tm){if(cur)totals[cur]=[num(tm[1])].concat(tm[2]?[num(tm[2])]:[]);continue}
+    const im=l.replace(/^[-–−]\s*/,'').match(/^(\d+(?:[.,]\d+)?)\s+(.+)$/);
+    if(!im){skipped.push(raw.trim());continue}
+    let amount=num(im[1]),note=im[2].trim();
+    if(neg){if(cur)negs[cur]=(negs[cur]||0)+amount;skipped.push(raw.trim()+'  ← минус (возврат/снятие), пропущено');continue}
+    if(!cur){skipped.push(raw.trim()+'  ← нет даты');continue}
+    const pf=note.match(/\+\s*(\d+(?:[.,]\d+)?)\s*пфанд/i);if(pf){amount+=num(pf[1]);note=note.replace(pf[0],'').trim()}
+    let qty=null,unit=null;if(/пол\s*кило/i.test(note)){qty=0.5;unit='кг';note=note.replace(/\s*пол\s*кило/i,'').trim()}const q=qty?null:note.match(/(?:^|\s)(\d+(?:[.,]\d+)?)\s*(кг|г|мл|л|шт)(?=\s|$)/i);
+    if(q&&note.replace(q[0],'').trim().length>1){qty=num(q[1]);unit=q[2].toLowerCase();note=note.replace(q[0],' ').replace(/\s+/g,' ').trim()}
+    note=note.replace(/\s+/g,' ').trim();
+    items.push({date:cur,amount:Math.round(amount*100)/100,note,qty,unit});
+  }
+  const sums={};items.forEach(i=>sums[i.date]=Math.round(((sums[i.date]||0)+i.amount)*100)/100);
+  const warn=Object.keys(totals).filter(d=>!totals[d].some(t=>Math.abs((sums[d]||0)-(negs[d]||0)-t)<=0.3||Math.abs((sums[d]||0)-t)<=0.3)).sort().map(d=>({date:d,got:sums[d]||0,note:totals[d][0]}));
+  return {items,skipped,warn};
+}
+const IMPKW=[
+ ['transport',/билет|bahncard|самол[её]т|поезд|автобус|такси/i],
+ ['health',/шампунь|расческ|расчёск|туалетк|зубн|мыло/i],
+ ['cafe',/кофе|капучино|какао|горячий шоколад|донер|макдональдс|фильтркав|кава|латте/i],
+ ['food',/булгур|принглс|с[еэ]нл?вич|сэндвич|маунтен|кускус|круасан|петрушк|свинин|хлеб|мяс|шампиньон|горч|лук|мивин|каприсан|вода|вод[ие]чк|бульон|банан|лечо|сацебели|сардельк|сухарик|батон|чипс|чипм|приправ|греч|капуст|пряник|суперконтик|сардин|яблок|кур[иы]?\b|кур |томат|помидор|тунец|сметан|крекер|пив[оа]|газировк|сосиск|стейк|магнез|онигир|сомерсби|фишерман|кола|чай|булочк|картошк|яйц|перц|крохмал|стегн|бедра|огурец|торт|пфанд|пакет|сыр|молок|масло|рис|макарон|йогурт|печень|шоколад/i]];
+function impCat(note){
+  for(const [id,re] of IMPKW)if(re.test(note)){const c=S.cats.find(x=>x.id===id);if(c)return c.id}
+  const h=histNotes().find(x=>x.k===note.toLowerCase());if(h&&h.last.cat)return h.last.cat;
+  return S.cats.find(x=>x.id==='other')?'other':(S.cats[0]?S.cats[0].id:'other');
+}
+let IMP=null;
+function impSheet(step){
+  if(step!=='prev'){
+    sheet(`<div class="shh"><h2>Импорт из заметок</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb">
+    <div class="sub">Вставь текст из заметок целиком. Понимаются строки вида «1,6 булгур», даты «20.10», итоги дня «7,4€» (по ним я сверю сумму).</div>
+    <textarea id="imp_t" class="inp" style="margin-top:10px;min-height:260px;resize:vertical;font:14px/1.35 ui-monospace,Menlo,monospace" placeholder="Вставь сюда…"></textarea></div>
+    <div class="sfoot"><button class="btn pri grow" data-act="impParse">Разобрать</button></div>`,null,'sh2');return}
+  const r=IMP,tot=r.items.reduce((a,i)=>a+i.amount,0),days=new Set(r.items.map(i=>i.date)).size;
+  const dup=r.items.filter(i=>i.dup).length;
+  const byDay={};r.items.forEach(i=>(byDay[i.date]=byDay[i.date]||[]).push(i));
+  const dd=d=>d.slice(8)+'.'+d.slice(5,7);
+  sheet(`<div class="shh"><h2>Проверь перед импортом</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb">
+  <div class="card" style="margin:0 0 10px"><b>${r.items.length-dup} трат</b> на ${money(r.items.filter(i=>!i.dup).reduce((a,i)=>a+i.amount,0))} за ${days} дн.${dup?`<div class="sub">Уже есть в приложении, будут пропущены: ${dup}</div>`:''}<div class="sub">Кошельки не затрагиваются: остатки введи сам.</div></div>
+  ${r.warn.length?`<div class="card" style="margin:0 0 10px"><b>Суммы не сошлись</b><div class="sub">${r.warn.map(w=>`${dd(w.date)}: набралось ${money(w.got)}, в заметке ${money(w.note)}`).join('<br>')}</div></div>`:'<div class="sub" style="margin:0 0 10px">✓ Суммы по всем дням с итогами сошлись.</div>'}
+  ${r.skipped.length?`<div class="card" style="margin:0 0 10px"><b>Пропущено строк: ${r.skipped.length}</b><div class="sub" style="max-height:140px;overflow:auto">${r.skipped.map(esc).join('<br>')}</div></div>`:''}
+  ${Object.keys(byDay).sort().map(d=>`<div class="sub" style="margin:10px 0 2px"><b>${dd(d)}</b> · ${money(byDay[d].reduce((a,i)=>a+i.amount,0))}</div>${byDay[d].map(i=>{const c=S.cats.find(x=>x.id===i.cat);return `<div class="crow" style="padding:3px 0${i.dup?';opacity:.45':''}"><span>${c?esc(c.e):''}</span><span class="grow">${esc(i.note)}${i.qty?` · ${fmtIn(i.qty)} ${i.unit}`:''}</span><span>${money(i.amount)}</span></div>`}).join('')}`).join('')}</div>
+  <div class="sfoot"><button class="btn pri grow" data-act="impGo">Импортировать</button><button class="btn" data-act="impBack">Назад</button></div>`,null,'sh2');
+}
 const walletOf=id=>id?(S.wallets.find(w=>w.id===id)||null):null;
 const walletBal=w=>Math.round((w.base-S.expenses.reduce((a,e)=>e.acc===w.id?a+e.amount:a,0))*100)/100;
 const balCls=n=>n<0?' neg':'';
@@ -782,6 +846,7 @@ function moreView(){
    <div class="set"><span>Валюта</span><input class="inp" data-chg="cur" maxlength="4" value="${esc(S.set.cur)}"></div>
    <div class="set"><span>Бюджет на месяц</span><input class="inp" data-chg="budget" type="number" inputmode="decimal" placeholder="0" value="${S.set.budget||''}"></div></div>
   <div class="card"><h3>Категории расходов</h3><div class="chips">${S.cats.map(c=>`<span class="chip" style="display:inline-flex;align-items:center">${esc(c.e)} ${esc(c.n)}<button class="xb" data-act="delCat" data-id="${c.id}">×</button></span>`).join('')}<button class="chip on" data-act="newCat">+ Добавить</button></div></div>
+  <div class="card"><h3>Импорт</h3><div class="sub" style="margin-bottom:10px">Перенести расходы из заметок телефона.</div><button class="btn" data-act="impOpen">Импорт расходов из заметок</button></div>
   <div class="card"><h3>Магазины</h3>${S.stores.map(st=>`<div class="crow">${stile(st,true)}<div class="grow"><b>${esc(st.n)}</b></div><label class="logo-btn">${safeLogo(st.logo)?'Сменить':'Логотип'}<input type="file" accept="image/*" data-chg="logoFile" data-id="${st.id}"></label>${safeLogo(st.logo)?`<button class="xb" data-act="clrLogo" data-id="${st.id}" aria-label="Убрать логотип">×</button>`:''}<button class="xb" data-act="delStore" data-id="${st.id}" aria-label="Удалить магазин">🗑</button></div>`).join('')}
    <button class="btn full" data-act="newStore">+ Добавить магазин</button>
    <div class="note">Логотипы подставляются из твоих картинок: нажми «Логотип» и выбери файл или скриншот. Пока логотипа нет, магазин показывается плиткой с буквами.</div></div>
@@ -1059,6 +1124,20 @@ ACT.saveDay=t=>{
 ACT.clrDay=t=>{setVal(S.habits.find(x=>x.id===t.dataset.id),t.dataset.d,null);closeSheet();render()};
 /* expenses */
 ACT.mn=t=>{let m=shiftMonth(V.month,+t.dataset.n);if(m>today().slice(0,7))m=today().slice(0,7);V.month=m;render();scrollTo(0,0)};
+ACT.impOpen=()=>impSheet();
+ACT.impBack=()=>impSheet();
+ACT.impParse=()=>{
+  const t=$('#imp_t').value;if(!t.trim())return toast('Вставь текст');
+  const r=parseNotes(t,today());
+  const have=new Set(S.expenses.map(e=>e.date+'|'+e.amount+'|'+(e.note||'').toLowerCase()));
+  r.items.forEach(i=>{i.cat=impCat(i.note);i.dup=have.has(i.date+'|'+i.amount+'|'+i.note.toLowerCase())});
+  if(!r.items.length)return toast('Не нашёл ни одной траты');
+  IMP=r;impSheet('prev')};
+ACT.impGo=()=>{
+  if(!IMP)return;let n=0;
+  IMP.items.forEach(i=>{if(i.dup)return;S.expenses.push({id:uid(),amount:i.amount,cat:i.cat,note:i.note,date:i.date,store:null,qty:i.qty,unit:i.unit,acc:null});n++});
+  IMP=null;save();closeSheet();hap();render();toast('Импортировано: '+n)};
+
 ACT.newExp=()=>expSheet(null);
 ACT.wallet=t=>walletSheet(t.dataset.id||null);
 ACT.saveWallet=t=>{
@@ -1203,7 +1282,7 @@ document.addEventListener('visibilitychange',()=>{
   else if(cs()&&S.ts!==getSynced()){clearTimeout(ct);cloudSave()}
 });
 try{tg&&tg.onEvent&&tg.onEvent('activated',syncAll)}catch(e){}
-const VERSION='2026-11-30.1';
+const VERSION='2026-11-30.2';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
