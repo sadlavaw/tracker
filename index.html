@@ -776,7 +776,7 @@ function fullSheet(k){
 const personOf=id=>S.people.find(p=>p.id===id)||null;
 /* ---------- события (поездка, праздник…) ---------- */
 const evOf=id=>id?((S.events||[]).find(x=>x.id===id)||null):null;
-const EVRE=/^(\p{Extended_Pictographic}\uFE0F?)\s*/u;
+const EVRE=/^((?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]?(?:\u200D\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]?)*))\s*/u;
 const evParse=t=>{t=String(t||'').trim();const m=EVRE.exec(t);return m?{e:m[1],n:t.slice(m[0].length).trim()}:{e:'🏷️',n:t}};
 const evList=id=>S.expenses.filter(e=>e.ev===id);
 const evStat=id=>{const l=evList(id).sort((a,b)=>a.date<b.date?-1:1);return {l,tot:sumE(l),a:l[0]&&l[0].date,b:l.length&&l[l.length-1].date}};
@@ -1506,7 +1506,7 @@ let pollN=0,lastAct=Date.now();
     poll();
   },Date.now()-lastAct<90000?2000:7000);
 })();
-const VERSION='2026-12-01.4';
+const VERSION='2026-12-01.5';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
