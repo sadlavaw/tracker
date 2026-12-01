@@ -20,3 +20,11 @@ CREATE TABLE IF NOT EXISTS meta (
   k TEXT PRIMARY KEY,
   v INTEGER NOT NULL
 );
+
+-- Копия данных приложения для мгновенной синхронизации между устройствами
+CREATE TABLE IF NOT EXISTS state (
+  id   INTEGER PRIMARY KEY,
+  rev  INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  ts   INTEGER NOT NULL
+);

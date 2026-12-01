@@ -173,7 +173,7 @@ function corsHeaders(request, env) {
   return {
     'Access-Control-Allow-Origin': allowed === '*' ? '*' : origin === allowed ? origin : allowed,
     'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
@@ -201,7 +201,44 @@ async function onApi(request, env, url) {
     await env.DB.prepare('DELETE FROM inbox WHERE id <= ?').bind(upTo).run();
     return json({ ok: true }, 200, cors);
   }
+  if (url.pathname === '/api/state') {
+    await ensureState(env);
+    if (request.method === 'GET') {
+      const row = await env.DB.prepare('SELECT rev, data FROM state WHERE id = 1').first();
+      const rev = row ? row.rev : 0;
+      const have = url.searchParams.get('rev');
+      if (have !== null && Number(have) === rev) return json({ same: true, rev }, 200, cors);
+      return json({ rev, data: row ? row.data : null }, 200, cors);
+    }
+    if (request.method === 'PUT') {
+      let body = {};
+      try { body = await request.json(); } catch (_) {}
+      if (typeof body.data !== 'string' || body.data.length > 1800000) return json({ error: 'bad request' }, 400, cors);
+      const base = Number(body.base) || 0;
+      const row = await env.DB.prepare('SELECT rev, data FROM state WHERE id = 1').first();
+      if (row && row.rev !== base) return json({ conflict: true, rev: row.rev, data: row.data }, 409, cors);
+      const rev = (row ? row.rev : 0) + 1;
+      // условное обновление: если кто-то успел записать между чтением и записью — не затираем
+      const r = row
+        ? await env.DB.prepare('UPDATE state SET rev = ?, data = ?, ts = ? WHERE id = 1 AND rev = ?').bind(rev, body.data, Date.now(), base).run()
+        : await env.DB.prepare('INSERT OR IGNORE INTO state (id, rev, data, ts) VALUES (1, ?, ?, ?)').bind(rev, body.data, Date.now()).run();
+      if (!r.meta || r.meta.changes !== 1) {
+        const cur = await env.DB.prepare('SELECT rev, data FROM state WHERE id = 1').first();
+        return json({ conflict: true, rev: cur ? cur.rev : 0, data: cur ? cur.data : null }, 409, cors);
+      }
+      return json({ ok: true, rev }, 200, cors);
+    }
+  }
   return json({ error: 'not found' }, 404, cors);
+}
+
+let stateReady = false;
+async function ensureState(env) {
+  if (stateReady) return;
+  await env.DB.prepare(
+    'CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY, rev INTEGER NOT NULL, data TEXT NOT NULL, ts INTEGER NOT NULL)'
+  ).run();
+  stateReady = true;
 }
 
 /* ---------------- маршруты ---------------- */

@@ -313,7 +313,7 @@ function cloudSave(cb){
   if(cb)saveCbs.push(cb);
   if(saving){saveAgain=true;return}
   saving=true;saveAgain=false;
-  const snap=S.ts,json=JSON.stringify(S),parts=chunk(json,3000),g=Date.now().toString(36);
+  const snap=S.ts,json=JSON.stringify(S),parts=chunk(json,1300),g=Date.now().toString(36);
   const end=ok=>{saving=false;if(saveAgain){cloudSave();return}const cbs=saveCbs;saveCbs=[];cbs.forEach(f=>{try{f(ok)}catch(_){}})};
   c.getItem('bkmeta',(e0,old)=>{
     let om=null;try{om=old?JSON.parse(old):null}catch(_){}
@@ -342,7 +342,7 @@ function cloudLoad(cb){
     });
   });
 }
-let ct;function cloudSoon(){if(!cs())return;clearTimeout(ct);ct=setTimeout(()=>cloudSave(),1500)}
+let ct;function cloudSoon(){const sv=srvUsable();if(!sv&&!cs())return;clearTimeout(ct);ct=setTimeout(()=>{if(srvUsable())srvSync();else cloudSave()},sv?350:1500)}
 const getSynced=()=>{try{return +localStorage.getItem('lifetracker.sync')||0}catch(e){return 0}};
 const setSynced=t=>{try{localStorage.setItem('lifetracker.sync',String(t))}catch(e){}};
 const persistLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -390,6 +390,57 @@ function cloudSync(done){
     });
   });
 }
+/*SRV*/
+/* ---------- мгновенная синхронизация через сервер (Cloudflare Worker) ---------- */
+const SRV={ok:null,failAt:0,busy:false,again:false,err:'',last:0,rev:(()=>{try{return +localStorage.getItem('lifetracker.rev')||0}catch(e){return 0}})()};
+const getSrvTs=()=>{try{return +localStorage.getItem('lifetracker.srvts')||0}catch(e){return 0}};
+const setSrvTs=t=>{try{localStorage.setItem('lifetracker.srvts',String(t))}catch(e){}};
+const saveRev=()=>{try{localStorage.setItem('lifetracker.rev',String(SRV.rev))}catch(e){}};
+const srvUsable=()=>!!(API_URL&&inTG&&tg.initData&&(SRV.ok!==false||Date.now()-SRV.failAt>120000));
+const srvFetch=(path,opt)=>fetch(API_URL+path,Object.assign({cache:'no-store',headers:{Authorization:'tma '+tg.initData,'Content-Type':'application/json'}},opt));
+const emptyLocal=()=>!S.tasks.length&&!S.habits.length&&!S.expenses.length;
+function srvSync(done){
+  if(!srvUsable()){done&&done('off');return}
+  if(SRV.busy){SRV.again=true;done&&done('busy');return}
+  SRV.busy=true;let tries=0,res='same';
+  const fin=r=>{SRV.busy=false;if(r!=='err'&&r!=='fallback'){SRV.last=Date.now()}if(SRV.again){SRV.again=false;setTimeout(()=>srvSync(),30)}done&&done(r)};
+  const fail=e=>{
+    if(e&&e.fatal){SRV.ok=false;SRV.failAt=Date.now();SRV.err='сервер ответил '+e.fatal+(e.fatal===404?' (обнови бота: npx wrangler deploy)':e.fatal===403?' (проверь OWNER_ID)':'');fin('fallback')}
+    else{SRV.err='нет связи с сервером';fin('err')}};
+  const push=label=>{
+    const snap=S.ts;
+    srvFetch('/api/state',{method:'PUT',body:JSON.stringify({base:SRV.rev,data:JSON.stringify(S)})}).then(r=>{
+      if(r.status===409)return r.json().then(j=>({conflict:j}));
+      if(r.status===404||r.status===403||r.status===401)throw {fatal:r.status};
+      if(!r.ok)throw {err:r.status};return r.json()}).then(j=>{
+      if(j.conflict){
+        if(++tries>4)return fin('err');
+        let o=null;try{o=JSON.parse(j.conflict.data)}catch(_){}
+        SRV.rev=j.conflict.rev;saveRev();
+        if(o&&valid(o)){S=mergeState(S,o);S.ts=Date.now();persistLocal();refresh()}
+        return push('merged')}
+      SRV.ok=true;SRV.err='';SRV.rev=j.rev;saveRev();setSrvTs(snap);fin(label||'pushed')}).catch(fail)};
+  const step=()=>{
+    const tsSeen=S.ts,localChanged=S.ts!==getSrvTs();
+    srvFetch('/api/state?rev='+SRV.rev).then(r=>{
+      if(r.status===404||r.status===403||r.status===401)throw {fatal:r.status};
+      if(!r.ok)throw {err:r.status};return r.json()}).then(j=>{
+      SRV.ok=true;SRV.err='';
+      if(j.same){if(localChanged)return push();return fin('same')}
+      let o=null;if(j.data){try{o=JSON.parse(j.data)}catch(_){}if(o&&!valid(o))o=null}
+      SRV.rev=j.rev;saveRev();
+      if(!o){if(!emptyLocal())return push();return fin('same')}
+      if((!localChanged&&S.ts===tsSeen)||emptyLocal()){S=o;persistLocal();setSrvTs(o.ts);refresh();return fin('pulled')}
+      S=mergeState(S,o);S.ts=Date.now();persistLocal();refresh();push('merged')}).catch(fail)};
+  step();
+}
+const doSync=cb=>srvSync(r=>{if(r==='off'||r==='fallback')cloudSync(cb);else cb&&cb(r)});
+const syncInfo=()=>{
+  const t=SRV.last?new Date(SRV.last).toTimeString().slice(0,5):'';
+  if(!API_URL||!inTG)return cs()?'Синхронизация: облако Telegram':'Синхронизация недоступна вне Telegram';
+  if(SRV.ok===true)return `Синхронизация: сервер ✓ (ред. ${SRV.rev}${t?', '+t:''}) — изменения доходят за несколько секунд`;
+  if(SRV.ok===false)return `Сервер не работает: ${SRV.err}. Пока используется облако Telegram (медленнее).`;
+  return SRV.err?'Сервер: '+SRV.err:'Синхронизация: проверяю сервер…'};
 const syncNote=r=>{if(r==='pulled'||r==='merged')toast('Данные обновлены из облака')};
 
 /* ---------- habits logic ---------- */
@@ -971,7 +1022,7 @@ function moreView(){
    <button class="btn full" data-act="newStore">+ Добавить магазин</button>
    <div class="note">Логотипы подставляются из твоих картинок: нажми «Логотип» и выбери файл или скриншот. Пока логотипа нет, магазин показывается плиткой с буквами.</div></div>
   <div class="card"><h3>Данные</h3>
-   ${cs()?`<button class="btn pri full" data-act="cloudSync" style="margin-top:0">🔄 Синхронизировать</button><div class="row"><button class="btn grow" data-act="cloudSave">☁️ Отправить</button><button class="btn grow" data-act="cloudRestore">Загрузить из облака</button></div><div class="note">Синхронизация идёт сама при открытии приложения и через пару секунд после изменений. Если данные менялись на двух устройствах, они объединяются. Удаления при таком объединении могут вернуться.</div>`:''}
+   ${(cs()||API_URL&&inTG)?`<button class="btn pri full" data-act="cloudSync" style="margin-top:0">🔄 Синхронизировать</button><div class="note" id="syncinfo" style="margin-top:8px">${esc(syncInfo())}</div>${cs()?`<div class="row"><button class="btn grow" data-act="cloudSave">☁️ В облако Telegram</button><button class="btn grow" data-act="cloudRestore">Из облака Telegram</button></div>`:''}<div class="note">Синхронизация идёт сама: изменения отправляются через долю секунды, другое устройство подхватывает их за несколько секунд. Если данные менялись на двух устройствах, они объединяются. Удаления при таком объединении могут вернуться.</div>`:''}
    <div class="row"><button class="btn grow" data-act="copyExp">Копировать экспорт</button><button class="btn grow" data-act="dlExp">Скачать файл</button></div>
    <button class="btn full" data-act="impSheet">Импорт данных</button>
    <button class="btn dng full" data-act="reset">Стереть всё</button>
@@ -1370,7 +1421,7 @@ ACT.idea=()=>{
   window.open(url,'_blank');
 };
 ACT.reset=()=>ask('Стереть ВСЕ данные? Это нельзя отменить.',()=>{S=fresh();save();V.habitId=null;render();toast('Данные стёрты')});
-ACT.cloudSync=()=>{toast('Синхронизирую…');cloudSync(r=>{toast({same:'Всё уже синхронизировано',pushed:'Отправлено в облако ☁️',pulled:'Загружено из облака',merged:'Данные объединены',err:'Не удалось синхронизировать',off:'Облако Telegram недоступно',busy:'Синхронизация уже идёт'}[r]||'Готово')})};
+ACT.cloudSync=()=>{toast('Синхронизирую…');SRV.ok=SRV.ok===false?null:SRV.ok;doSync(r=>{toast({same:'Всё уже синхронизировано',pushed:'Отправлено в облако ☁️',pulled:'Загружено из облака',merged:'Данные объединены',err:'Не удалось синхронизировать',off:'Облако Telegram недоступно',busy:'Синхронизация уже идёт'}[r]||'Готово');const e=document.querySelector('#syncinfo');if(e)e.textContent=syncInfo()})};
 ACT.cloudSave=()=>{toast('Сохраняю…');cloudSave(ok=>toast(ok?'Сохранено в Telegram ☁️':'Не удалось сохранить'))};
 ACT.cloudRestore=()=>cloudLoad(o=>{if(!o)return toast('В облаке ничего нет');ask('Заменить текущие данные копией из Telegram?',()=>{S=o;persistLocal();setSynced(o.ts);render();toast('Загружено из облака')})});
 
@@ -1382,7 +1433,7 @@ const API_URL='https://tracker-bot.eeney.workers.dev';
 let pulling=false;
 function pullInbox(){
   if(!API_URL||!inTG||pulling)return;
-  if(syncing){setTimeout(pullInbox,1500);return}
+  if(syncing||SRV.busy){setTimeout(pullInbox,1500);return}
   pulling=true;
   const hdr={Authorization:'tma '+tg.initData};
   fetch(API_URL+'/api/inbox',{headers:hdr,cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{
@@ -1406,16 +1457,26 @@ function pullInbox(){
     return fetch(API_URL+'/api/ack',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},hdr),body:JSON.stringify({upTo:maxId})});
   }).catch(()=>{}).then(()=>{pulling=false});
 }
-const syncAll=()=>cloudSync(r=>{syncNote(r);pullInbox()});
+const syncAll=()=>doSync(r=>{syncNote(r);pullInbox()});
 syncAll();
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible')syncAll();
+  else if(srvUsable()&&S.ts!==getSrvTs()){clearTimeout(ct);srvSync()}
   else if(cs()&&S.ts!==getSynced()){clearTimeout(ct);cloudSave()}
 });
 try{tg&&tg.onEvent&&tg.onEvent('activated',syncAll)}catch(e){}
 addEventListener('focus',()=>{if(document.visibilityState==='visible')syncAll()});
-setInterval(()=>{if(document.visibilityState==='visible'&&!document.body.classList.contains('lock'))syncAll()},45000);
-const VERSION='2026-12-01.1';
+let pollN=0,lastAct=Date.now();
+['pointerdown','keydown','touchstart'].forEach(ev=>addEventListener(ev,()=>{lastAct=Date.now()},{passive:true,capture:true}));
+(function poll(){
+  setTimeout(()=>{
+    if(document.visibilityState==='visible'&&!document.body.classList.contains('lock')){
+      if(srvUsable())srvSync(syncNote);else if(++pollN%6===0)syncAll();
+    }
+    poll();
+  },Date.now()-lastAct<90000?2000:7000);
+})();
+const VERSION='2026-12-01.3';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
