@@ -5,10 +5,10 @@ compatibility_date = "2025-01-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "tracker"
-database_id = "ВСТАВЬ_СЮДА_database_id"
+database_id = "f4fae17c-ce5c-4169-b8fb-05645bf3c69d"
 
 [vars]
 # Твой Telegram ID (число). Узнаешь на шаге 7 в README.
-OWNER_ID = ""
+OWNER_ID = "593885047"
 # Адрес сайта с приложением (только origin, без пути)
 ALLOWED_ORIGIN = "https://sadlavaw.github.io"
