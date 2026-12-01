@@ -297,8 +297,8 @@ const defCats=()=>[
  {id:'study',n:'Учёба',e:'📚',c:'#0ca678'},{id:'other',n:'Другое',e:'🧾',c:'#868e96'}];
 const defStores=()=>[['lidl','Lidl'],['aldi','Aldi'],['dm','DM'],['rossmann','Rossmann'],['rewe','Rewe'],['mixmarkt','Mix Markt'],['netto','Netto'],['penny','Penny'],['kaufland','Kaufland'],['mediamarkt','MediaMarkt'],['kik','KiK'],['tedi','TEDi']].map(([id,n])=>({id,n}));
 const defWallets=()=>[{id:'card',n:'Карта',e:'💳',base:0},{id:'cash',n:'Наличные',e:'💶',base:0}];
-const fresh=()=>({v:1,wallets:defWallets(),people:[],settle:[],tasks:[],habits:[],logs:{},expenses:[],cats:defCats(),watch:[],stores:defStores(),set:{cur:'€',budget:0},ts:0});
-function valid(o){const ok=o&&o.v===1&&Array.isArray(o.tasks)&&Array.isArray(o.habits)&&o.logs&&Array.isArray(o.expenses)&&Array.isArray(o.cats)&&o.set;if(ok&&!Array.isArray(o.watch))o.watch=[];if(ok&&!Array.isArray(o.stores))o.stores=defStores();if(ok&&!Array.isArray(o.wallets))o.wallets=defWallets();if(ok&&!Array.isArray(o.people))o.people=[];if(ok&&!Array.isArray(o.settle))o.settle=[];return ok}
+const fresh=()=>({v:1,wallets:defWallets(),people:[],settle:[],events:[],tasks:[],habits:[],logs:{},expenses:[],cats:defCats(),watch:[],stores:defStores(),set:{cur:'€',budget:0},ts:0});
+function valid(o){const ok=o&&o.v===1&&Array.isArray(o.tasks)&&Array.isArray(o.habits)&&o.logs&&Array.isArray(o.expenses)&&Array.isArray(o.cats)&&o.set;if(ok&&!Array.isArray(o.watch))o.watch=[];if(ok&&!Array.isArray(o.stores))o.stores=defStores();if(ok&&!Array.isArray(o.wallets))o.wallets=defWallets();if(ok&&!Array.isArray(o.people))o.people=[];if(ok&&!Array.isArray(o.settle))o.settle=[];if(ok&&!Array.isArray(o.events))o.events=[];return ok}
 function load(){try{const r=JSON.parse(localStorage.getItem(KEY));if(valid(r))return r}catch(e){}return fresh()}
 let S=load();
 function save(){S.ts=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}cloudSoon()}
@@ -354,7 +354,7 @@ function mergeState(a,b){
   addMissing(out.tasks,lo.tasks);addMissing(out.expenses,lo.expenses);addMissing(out.cats,lo.cats);if(!Array.isArray(out.watch))out.watch=[];addMissing(out.watch,lo.watch||[]);
   if(!Array.isArray(out.stores))out.stores=defStores();addMissing(out.stores,lo.stores||[]);(lo.stores||[]).forEach(ls=>{const os=out.stores.find(x=>x.id===ls.id);if(os&&!os.logo&&ls.logo)os.logo=ls.logo});
   if(!Array.isArray(out.wallets))out.wallets=defWallets();addMissing(out.wallets,lo.wallets||[]);
-  if(!Array.isArray(out.people))out.people=[];addMissing(out.people,lo.people||[]);if(!Array.isArray(out.settle))out.settle=[];addMissing(out.settle,lo.settle||[]);
+  if(!Array.isArray(out.people))out.people=[];addMissing(out.people,lo.people||[]);if(!Array.isArray(out.settle))out.settle=[];addMissing(out.settle,lo.settle||[]);if(!Array.isArray(out.events))out.events=[];addMissing(out.events,lo.events||[]);
   const key=h=>h.type+'|'+String(h.name).trim().toLowerCase();
   const map={};
   lo.habits.forEach(h=>{
@@ -765,6 +765,7 @@ const catRow=(k,v,tot)=>{const c=catOf(k);return `<div class="crow"><div class="
 const storeRow=(k,v,tot)=>{const st=storeOf(k);return `<div class="crow">${stile(st,true)}<div class="grow"><b>${esc(st.n)}</b></div><div class="r">${money(v)}<small>${Math.round(v/tot*100)}%</small></div></div>`};
 const bigRow=e=>{const c=catOf(e.cat);return `<button class="crow ex" data-act="eexp" data-id="${e.id}" style="width:100%;text-align:left"><div class="dot" style="background:color-mix(in srgb,${c.c} 18%,transparent)">${esc(c.e)}</div><div class="grow"><b>${esc(e.note||c.n)}</b><div class="sub">${dfull(e.date)}</div></div><div class="r">${money(e.amount)}</div></button>`};
 function fullSheet(k){
+  if(k==='ev'){sheet(`<div class="shh"><h2>События</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb">${evSorted().map(evRow).join('')}</div>`,null,'sh2');return}
   const m=V.month,list=monthExp(m),tot=sumE(list)||1;let t,body;
   if(k==='cat'){const by={};list.forEach(e=>by[e.cat]=(by[e.cat]||0)+my(e));t='Категории';body=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([a,b])=>catRow(a,b,tot)).join('')}
   else if(k==='store'){const by={};list.forEach(e=>{if(storeOf(e.store))by[e.store]=(by[e.store]||0)+my(e)});t='Магазины';body=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([a,b])=>storeRow(a,b,tot)).join('')}
@@ -773,6 +774,29 @@ function fullSheet(k){
 }
 /* ---------- общие траты и долги ---------- */
 const personOf=id=>S.people.find(p=>p.id===id)||null;
+/* ---------- события (поездка, праздник…) ---------- */
+const evOf=id=>id?((S.events||[]).find(x=>x.id===id)||null):null;
+const EVRE=/^(\p{Extended_Pictographic}\uFE0F?)\s*/u;
+const evParse=t=>{t=String(t||'').trim();const m=EVRE.exec(t);return m?{e:m[1],n:t.slice(m[0].length).trim()}:{e:'🏷️',n:t}};
+const evList=id=>S.expenses.filter(e=>e.ev===id);
+const evStat=id=>{const l=evList(id).sort((a,b)=>a.date<b.date?-1:1);return {l,tot:sumE(l),a:l[0]&&l[0].date,b:l.length&&l[l.length-1].date}};
+const evRange=(a,b)=>!a?'пока без трат':a===b?dfull(a):dfull(a)+' — '+dfull(b);
+const evRow=ev=>{const st=evStat(ev.id);return `<button class="crow ex" data-act="evSheet" data-id="${ev.id}" style="width:100%;text-align:left"><div class="dot">${esc(ev.e)}</div><div class="grow"><b>${esc(ev.n)}</b><div class="sub">${st.l.length} трат · ${evRange(st.a,st.b)}</div></div><div class="r">${money(st.tot)}</div></button>`};
+const evSorted=()=>[...(S.events||[])].map(ev=>({ev,st:evStat(ev.id)})).sort((a,b)=>(b.st.b||'')<(a.st.b||'')?-1:(b.st.b||'')>(a.st.b||'')?1:0).map(x=>x.ev);
+function eventsCard(){
+  if(!(S.events||[]).length)return null;const l=evSorted();
+  return {t:'События',sub:l.length+' шт.',all:l.length>3?'ev':null,h:l.slice(0,3).map(evRow).join('')+`<button class="more" style="margin:6px 0 0" data-act="evSheet" data-id="">＋ Новое событие</button>`};
+}
+const evChips=cur=>`<div id="evbox"><div class="chips">${(S.events||[]).map(ev=>`<button type="button" class="chip${cur===ev.id?' on':''}" data-act="pickOne" data-g="ev" data-v="${ev.id}">${esc(ev.e)} ${esc(ev.n)}</button>`).join('')}<button type="button" class="chip" data-act="newEvIn">＋ Событие</button></div><div id="nebox" hidden style="display:none;gap:8px;margin-top:8px"><input id="ne_n" class="inp" maxlength="40" autocomplete="off" placeholder="Например: 🎂 День рождения Юры"><button type="button" class="btn pri" data-act="addEvIn">Добавить</button></div></div>`;
+function eventSheet(id){
+  const ev=id?evOf(id):null;let body='';
+  if(ev){const st=evStat(id),by={};st.l.forEach(e=>by[e.cat]=(by[e.cat]||0)+my(e));const t=st.tot||1;
+    body=`<div class="big" style="font-size:26px">${money(st.tot)}</div><div class="sub">${st.l.length} трат · ${evRange(st.a,st.b)}</div>`
+    +(st.l.length?`<label>По категориям</label>${Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>catRow(k,v,t)).join('')}<label>Траты</label>${[...st.l].reverse().map(e=>`<button class="ex" data-act="eexp" data-id="${e.id}">${etile(e)}<div class="grow" style="flex:1;min-width:0"><div class="nm">${esc(e.note||catOf(e.cat).n)}</div><div class="sub">${dfull(e.date)}</div></div><span class="amtc">${spAmt(e)}${spShare(e)}</span></button>`).join('')}`:'<div class="sub" style="margin-top:10px">Добавь событие к расходу, и он появится здесь.</div>');}
+  sheet(`<div class="shh"><h2>${ev?esc(ev.e+' '+ev.n):'Новое событие'}</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb">${body}
+  <label>Название</label><input id="ev_n" class="inp" maxlength="40" autocomplete="off" placeholder="Например: 🚆 Поездка в Берлин" value="${ev?esc(ev.e+' '+ev.n):''}"></div>
+  <div class="sfoot"><button class="btn pri grow" data-act="saveEv" data-id="${id||''}">Сохранить</button>${ev?`<button class="btn dng" data-act="delEv" data-id="${id}">Удалить</button>`:''}</div>`,null,'sh2');
+}
 const pname=id=>{const p=personOf(id);return p?p.n:'?'};
 const spBadge=e=>{const sp=e.sp;if(!sp||!sp.w||!sp.w.length)return '';const n=sp.w.length+1;return `<span class="spb${sp.by==='me'?'':' o'}">👥 ${sp.by==='me'?'общак ÷'+n:'платил '+esc(pname(sp.by))}</span>`};
 const spAmt=e=>{const sp=e.sp;if(!sp||!sp.w||!sp.w.length)return `<b>${money(e.amount)}</b>`;return `<span class="spb${sp.by==='me'?'':' o'}">÷${sp.w.length+1} 👥 <b>${money(e.amount)}</b></span>`};
@@ -842,7 +866,7 @@ function expView(){
   const avg=elapsed?tot/elapsed:0,prev=sumE(monthExp(shiftMonth(m,-1)));
   const delta=prev?Math.round((tot-prev)/prev*100):null;
   const bud=+S.set.budget||0;
-  let h=xcar('c0',[walletsCard(),debtsCard()])+`<div class="card"><div class="sub">Потрачено за месяц</div><div class="big">${money(tot)}</div>
+  let h=xcar('c0',[walletsCard(),debtsCard(),eventsCard()])+`<div class="card"><div class="sub">Потрачено за месяц</div><div class="big">${money(tot)}</div>
    <div class="sub" style="margin-top:4px">${delta==null?'нет данных за прошлый месяц':`${delta>0?'▲':delta<0?'▼':'='} ${Math.abs(delta)}% к прошлому месяцу`}</div>
    ${bud?`<div class="pbar"><i class="${tot>bud?'over':''}" style="width:${Math.min(100,tot/bud*100)}%"></i></div><div class="sub" style="margin-top:6px">${tot>bud?`Перерасход ${money(tot-bud)}`:`Осталось ${money(bud-tot)}`} из ${money(bud)}</div>`:''}</div>
   <div class="grid3"><div class="st"><b>${money(Math.round(avg))}</b><span>в день</span></div><div class="st"><b>${isCur&&elapsed?money(Math.round(avg*nd)):'—'}</b><span>прогноз на месяц</span></div><div class="st"><b>${list.length}</b><span>трат</span></div></div>`;
@@ -881,7 +905,7 @@ const safeLogo=l=>typeof l==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Z
 const stile=(st,sm)=>{if(!st)return '';const lg=safeLogo(st.logo);return `<span class="stile${sm?' sm':''}"${lg?'':` style="background:hsl(${hueOf(st.n)} 30% 46%)"`}>${lg?`<img src="${lg}" alt="">`:esc(monoOf(st.n))}</span>`};
 const qtyStr=e=>e.qty?fmtN(e.qty)+(e.unit?' '+e.unit:''):'';
 const etile=e=>{const st=storeOf(e.store);if(st)return stile(st,true);const c=catOf(e.cat);return `<div class="dot crow" style="width:34px;height:34px;border-radius:11px;background:color-mix(in srgb,${c.c} 18%,transparent);display:flex;align-items:center;justify-content:center;flex:none">${esc(c.e)}</div>`};
-const expRow=e=>{const c=catOf(e.cat),st=storeOf(e.store);const sub=[c.n,st&&st.n,qtyStr(e),e.sp&&e.sp.by!=='me'&&e.sp.w&&e.sp.w.length?'платил '+pname(e.sp.by):''].filter(Boolean).map(esc).join(' · ');
+const expRow=e=>{const c=catOf(e.cat),st=storeOf(e.store);const sub=[c.n,st&&st.n,qtyStr(e),e.sp&&e.sp.by!=='me'&&e.sp.w&&e.sp.w.length?'платил '+pname(e.sp.by):'',evOf(e.ev)?evOf(e.ev).e+' '+evOf(e.ev).n:''].filter(Boolean).map(esc).join(' · ');
   return `<button class="ex" data-act="eexp" data-id="${e.id}">${etile(e)}<div class="grow" style="flex:1;min-width:0"><div class="nm">${esc(e.note||c.n)}</div><div class="sub">${sub}</div></div><span class="amtc">${spAmt(e)}${spShare(e)}</span></button>`};
 
 /* calculator: safe expression parser (no eval) */
@@ -934,6 +958,7 @@ function expSheet(id){
   <label>Название</label><input id="f_nt" class="inp" maxlength="60" autocomplete="off" placeholder="Например: батон" value="${esc(x.note)}"><div id="sugg" class="sugg"></div>
   <label>Количество</label><div class="qrow"><input id="f_q" class="inp" inputmode="decimal" autocomplete="off" placeholder="—" value="${x.qty?fmtIn(x.qty):''}"><div class="units">${UNITS.map(u=>`<button type="button" class="chip${x.unit===u?' on':''}" data-act="pickOne" data-g="unit" data-v="${u}">${u}</button>`).join('')}</div></div>
   <label>Магазин</label><button type="button" class="stsel" id="stsel" data-act="stToggle"></button><div class="stg" id="stg" hidden>${S.stores.map(st=>`<button type="button" class="stb${x.store===st.id?' on':''}" data-act="pickStore" data-g="store" data-v="${st.id}">${stile(st)}<span class="n">${esc(st.n)}</span></button>`).join('')}</div>
+  <label>Событие</label>${evChips(x.ev)}
   <label>Делим с…</label>${peopleChips((x.sp&&x.sp.w)||[],x.sp&&x.sp.by)}
   <label>Списать с</label><div class="chips">${S.wallets.map(w=>`<button type="button" class="chip${x.acc===w.id?' on':''}" data-act="pickOne" data-g="acc" data-v="${w.id}">${esc(w.e||'')} ${esc(w.n)}</button>`).join('')}</div>
   <label>Категория</label><div class="chips">${S.cats.map(c=>`<button type="button" class="chip${x.cat===c.id?' on':''}" data-act="pick" data-g="cat" data-v="${c.id}">${esc(c.e)} ${esc(c.n)}</button>`).join('')}</div>
@@ -1308,6 +1333,11 @@ ACT.impGo=()=>{
   IMP=null;save();closeSheet();hap();render();toast('Импортировано: '+n)};
 
 ACT.newExp=()=>expSheet(null);
+ACT.evSheet=t=>eventSheet(t.dataset.id||null);
+ACT.newEvIn=()=>{const b=$('#nebox');b.hidden=!b.hidden;b.style.display=b.hidden?'none':'flex';if(!b.hidden)$('#ne_n').focus()};
+ACT.addEvIn=()=>{const q=evParse($('#ne_n').value);if(!q.n)return toast('Введи название');const ev={id:uid(),n:q.n,e:q.e};S.events.push(ev);save();$('#evbox').outerHTML=evChips(ev.id);hap()};
+ACT.saveEv=t=>{const q=evParse($('#ev_n').value);if(!q.n)return toast('Введи название');const id=t.dataset.id;if(id){const ev=evOf(id);ev.n=q.n;ev.e=q.e}else S.events.push({id:uid(),n:q.n,e:q.e});save();closeSheet();hap();render()};
+ACT.delEv=t=>ask('Удалить событие? Расходы останутся, просто без метки.',()=>{const id=t.dataset.id;S.events=S.events.filter(x=>x.id!==id);S.expenses.forEach(e=>{if(e.ev===id)e.ev=null});save();closeSheet();render()});
 ACT.wtog=t=>{const w=walletOf(t.dataset.id);if(!w)return;w.hide=!w.hide;save();hap();render()};
 ACT.wallet=t=>walletSheet(t.dataset.id||null);
 ACT.saveWallet=t=>{
@@ -1323,7 +1353,7 @@ ACT.eexp=t=>expSheet(t.dataset.id);
 ACT.saveExp=t=>{
   const a=calc($('#f_a').value);if(!(a>0))return toast('Введи сумму, например 12,5 или 2+1');
   const q=numVal($('#f_q').value);
-  const o={amount:a,cat:gv('cat')||'other',note:$('#f_nt').value.trim(),date:$('#f_d').value||today(),store:gv('store')||null,qty:q>0?q:null,unit:q>0?(gv('unit')||'шт'):null,acc:gv('acc')||null};
+  const o={amount:a,cat:gv('cat')||'other',note:$('#f_nt').value.trim(),date:$('#f_d').value||today(),store:gv('store')||null,qty:q>0?q:null,unit:q>0?(gv('unit')||'шт'):null,acc:gv('acc')||null,ev:gv('ev')||null};
   {const w=selWith();let by=gv('by')||'me';if(w.length){if(by!=='me'&&!w.includes(by))w.push(by);o.sp={by,w};if(by!=='me')o.acc=null}else o.sp=null}
   const id=t.dataset.id;if(id)Object.assign(S.expenses.find(e=>e.id===id),o);else S.expenses.push({id:uid(),...o});
   if(!id&&o.acc)S.set.acc=o.acc;V.month=o.date.slice(0,7);save();closeSheet();hap();render();
@@ -1476,7 +1506,7 @@ let pollN=0,lastAct=Date.now();
     poll();
   },Date.now()-lastAct<90000?2000:7000);
 })();
-const VERSION='2026-12-01.3';
+const VERSION='2026-12-01.4';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
