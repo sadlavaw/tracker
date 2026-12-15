@@ -809,13 +809,13 @@ function impSheet(step){
   <div class="sfoot"><button class="btn pri grow" data-act="impGo">Импортировать</button><button class="btn" data-act="impBack">Назад</button></div>`,null,'sh2');
 }
 const walletOf=id=>id?(S.wallets.find(w=>w.id===id)||null):null;
-const walletSpent=w=>S.expenses.reduce((a,e)=>e.acc===w.id&&!(e.sp&&e.sp.by!=='me')?a+e.amount:a,0)-S.settle.reduce((a,t)=>t.acc===w.id?a+t.amt:a,0)+(S.ops||[]).reduce((a,o)=>o.nb?a:o.t==='in'?(o.acc===w.id?a-o.amt:a):o.t==='tr'?(o.acc===w.id?a+o.amt:o.to===w.id?a-o.amt:a):a,0);
+const walletSpent=w=>S.expenses.reduce((a,e)=>e.acc===w.id&&!e.nb&&!(e.sp&&e.sp.by!=='me')?a+e.amount:a,0)-S.settle.reduce((a,t)=>t.acc===w.id?a+t.amt:a,0)+(S.ops||[]).reduce((a,o)=>o.nb?a:o.t==='in'?(o.acc===w.id?a-o.amt:a):o.t==='tr'?(o.acc===w.id?a+o.amt:o.to===w.id?a-o.amt:a):a,0);
 /* остаток кошелька после каждой операции (по хронологии от начального остатка) */
 function ledgerMap(){
   const m={};
   S.wallets.forEach(w=>{
     const ev=[],push=(id,x,i,dl)=>ev.push({id,d:x.date,t:x.ts||0,i,dl});
-    S.expenses.forEach((e,i)=>{if(e.acc===w.id&&!(e.sp&&e.sp.by!=='me'))push(e.id,e,i,-e.amount)});
+    S.expenses.forEach((e,i)=>{if(e.acc===w.id&&!e.nb&&!(e.sp&&e.sp.by!=='me'))push(e.id,e,i,-e.amount)});
     S.settle.forEach((x,i)=>{if(x.acc===w.id)push(x.id,x,1e6+i,x.amt)});
     (S.ops||[]).forEach((o,i)=>{if(o.nb)return;if(o.t==='in'){if(o.acc===w.id)push(o.id,o,2e6+i,o.amt)}else if(o.t==='tr'){if(o.acc===w.id)push(o.id+'@f',o,2e6+i,-o.amt);if(o.to===w.id)push(o.id+'@t',o,2e6+i,o.amt)}});
     ev.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:(a.t-b.t)||(a.i-b.i));
@@ -1070,8 +1070,8 @@ const stile=(st,sm)=>{if(!st)return '';const lg=safeLogo(st.logo);return `<span 
 const qtyStr=e=>e.qty?fmtN(e.qty)+(e.unit?' '+e.unit:''):'';
 const etile=e=>{const st=storeOf(e.store);if(st)return stile(st,true);const c=catOf(e.cat);return `<div class="dot crow" style="width:34px;height:34px;border-radius:11px;background:color-mix(in srgb,${c.c} 18%,transparent);display:flex;align-items:center;justify-content:center;flex:none">${esc(c.e)}</div>`};
 const expRow=(e,flat)=>{const c=catOf(e.cat),st=storeOf(e.store);const sub=[flat&&dfull(e.date),c.n,st&&st.n,qtyStr(e),e.sp&&e.sp.by!=='me'&&e.sp.w&&e.sp.w.length?'платил '+pname(e.sp.by):'',evOf(e.ev)?evOf(e.ev).e+' '+evOf(e.ev).n:''].filter(Boolean).map(esc).join(' · ');
-  const w=walletOf(e.acc),b=w&&LM[e.id+'@'+e.acc];
-  return `<button class="ex" data-act="eexp" data-id="${e.id}">${etile(e)}<div class="grow" style="flex:1;min-width:0"><div class="nm">${esc(e.note||c.n)}</div><div class="sub">${sub}</div>${b!=null?`<div class="sub bal">${esc((w.e||'')+' '+w.n)} · остаток ${money(b)}</div>`:''}</div><span class="amtc">${spAmt(e)}${spShare(e)}</span></button>`};
+  const w=walletOf(e.acc),b=w&&!e.nb&&LM[e.id+'@'+e.acc];
+  return `<button class="ex" data-act="eexp" data-id="${e.id}">${etile(e)}<div class="grow" style="flex:1;min-width:0"><div class="nm">${esc(e.note||c.n)}</div><div class="sub">${sub}</div>${w&&e.nb?`<div class="sub bal">${esc((w.e||'')+' '+w.n)} · баланс не менялся</div>`:b!=null&&b!==false?`<div class="sub bal">${esc((w.e||'')+' '+w.n)} · остаток ${money(b)}</div>`:''}</div><span class="amtc">${spAmt(e)}${spShare(e)}</span></button>`};
 
 /* calculator: safe expression parser (no eval) */
 function calc(str){
@@ -1126,6 +1126,7 @@ function expSheet(id){
   <label>Событие</label>${evChips(x.ev)}
   <label>Делим с…</label>${peopleChips((x.sp&&x.sp.w)||[],x.sp&&x.sp.by)}
   <label>Списать с</label><div class="chips">${S.wallets.map(w=>`<button type="button" class="chip${x.acc===w.id?' on':''}" data-act="pickOne" data-g="acc" data-v="${w.id}">${esc(w.e||'')} ${esc(w.n)}</button>`).join('')}</div>
+  <div class="chips" style="margin-top:8px"><button type="button" class="chip${x.nb?'':' on'}" data-act="pickMulti" data-g="ebal" data-v="1">Менять баланс кошелька</button></div>
   <label>Категория</label><div class="chips">${S.cats.map(c=>`<button type="button" class="chip${x.cat===c.id?' on':''}" data-act="pick" data-g="cat" data-v="${c.id}">${esc(c.e)} ${esc(c.n)}</button>`).join('')}</div>
   <label>Дата</label><input id="f_d" class="inp" type="date" value="${x.date}"></div>
   <div class="sfoot"><button class="btn pri grow" data-act="saveExp" data-id="${id||''}">Сохранить</button>${e?`<button class="btn dng" data-act="delExp" data-id="${id}">Удалить</button>`:''}</div>`,
@@ -1549,7 +1550,7 @@ ACT.eexp=t=>expSheet(t.dataset.id);
 ACT.saveExp=t=>{
   const a=calc($('#f_a').value);if(!(a>0))return toast('Введи сумму, например 12,5 или 2+1');
   const q=numVal($('#f_q').value);
-  const o={amount:a,cat:gv('cat')||'other',note:$('#f_nt').value.trim(),date:$('#f_d').value||today(),store:gv('store')||null,qty:q>0?q:null,unit:q>0?(gv('unit')||'шт'):null,acc:gv('acc')||null,ev:gv('ev')||null};
+  const o={amount:a,cat:gv('cat')||'other',note:$('#f_nt').value.trim(),date:$('#f_d').value||today(),store:gv('store')||null,qty:q>0?q:null,unit:q>0?(gv('unit')||'шт'):null,acc:gv('acc')||null,ev:gv('ev')||null,nb:!document.querySelector('.sh [data-g="ebal"].on')};
   {const w=selWith();let by=gv('by')||'me';if(w.length){if(by!=='me'&&!w.includes(by))w.push(by);o.sp={by,w};if(by!=='me')o.acc=null}else o.sp=null}
   const id=t.dataset.id;if(id)Object.assign(S.expenses.find(e=>e.id===id),o);else S.expenses.push({id:uid(),ts:Date.now(),...o});
   if(!id&&o.acc)S.set.acc=o.acc;V.month=o.date.slice(0,7);save();closeSheet();hap();render();
@@ -1702,7 +1703,7 @@ let pollN=0,lastAct=Date.now();
     poll();
   },Date.now()-lastAct<90000?2000:7000);
 })();
-const VERSION='2026-12-16.1';
+const VERSION='2026-12-16.2';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
