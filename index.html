@@ -36,6 +36,17 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--tx)}
 .bgh span:last-child{color:var(--mu);font-size:13px;font-weight:600}
 .qty{flex:none;font-size:12.5px;color:var(--mu);background:var(--cell);padding:3px 10px;border-radius:999px;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bempty{padding:48px 24px;line-height:1.5;font-size:14px}
+.ftool{display:flex;gap:8px;margin:20px 0 10px}
+.fsearch{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:var(--card);border-radius:14px;padding:0 12px;box-shadow:var(--sh)}
+.fsearch input{flex:1;min-width:0;border:0;background:transparent;outline:none;font:inherit;color:var(--tx);padding:12px 0;-webkit-appearance:none;appearance:none}
+.fbtn{flex:none;display:flex;align-items:center;gap:6px;padding:0 14px;border-radius:14px;background:var(--card);box-shadow:var(--sh);font-weight:600;font-size:14px}
+.fbtn.on{background:var(--ac);color:#fff}.fbtn b{background:rgba(255,255,255,.28);border-radius:9px;padding:0 7px;font-size:12px}
+.fhead{display:flex;align-items:center;justify-content:space-between;margin:10px 4px 0}.fhead h3{margin:0}
+.fsort{color:var(--ac);font-weight:600;font-size:13px;padding:6px 0}
+.fsum{color:var(--mu);font-size:13px;margin:8px 4px 0}
+.sub.bal{color:var(--mu);opacity:.85}
+.chip.emo{font-size:20px;padding:6px 11px}
+.fchip b{opacity:.7}
 .ht{display:flex;align-items:center;justify-content:center;margin:4px 0 0}
 .ht button{position:relative;font-size:clamp(17px,5vw,21px);font-weight:700;letter-spacing:-.02em;color:var(--mu);padding:2px clamp(11px,4vw,20px) 9px;line-height:1.15;white-space:nowrap;transition:color .15s}
 .ht button+button::before{content:"";position:absolute;left:0;top:5px;bottom:14px;width:1px;background:color-mix(in srgb,var(--tx) 18%,transparent)}
@@ -324,12 +335,12 @@ const defCats=()=>[
  {id:'study',n:'Учёба',e:'📚',c:'#0ca678'},{id:'other',n:'Другое',e:'🧾',c:'#868e96'}];
 const defStores=()=>[['lidl','Lidl'],['aldi','Aldi'],['dm','DM'],['rossmann','Rossmann'],['rewe','Rewe'],['mixmarkt','Mix Markt'],['netto','Netto'],['penny','Penny'],['kaufland','Kaufland'],['mediamarkt','MediaMarkt'],['kik','KiK'],['tedi','TEDi']].map(([id,n])=>({id,n}));
 const defWallets=()=>[{id:'card',n:'Карта',e:'💳',base:0},{id:'cash',n:'Наличные',e:'💶',base:0}];
-const fresh=()=>({v:1,wallets:defWallets(),people:[],settle:[],events:[],buy:[],tasks:[],habits:[],logs:{},expenses:[],cats:defCats(),watch:[],stores:defStores(),set:{cur:'€',budget:0},ts:0});
-function valid(o){const ok=o&&o.v===1&&Array.isArray(o.tasks)&&Array.isArray(o.habits)&&o.logs&&Array.isArray(o.expenses)&&Array.isArray(o.cats)&&o.set;if(ok&&!Array.isArray(o.watch))o.watch=[];if(ok&&!Array.isArray(o.stores))o.stores=defStores();if(ok&&!Array.isArray(o.wallets))o.wallets=defWallets();if(ok&&!Array.isArray(o.people))o.people=[];if(ok&&!Array.isArray(o.settle))o.settle=[];if(ok&&!Array.isArray(o.events))o.events=[];if(ok&&!Array.isArray(o.buy))o.buy=[];return ok}
+const fresh=()=>({v:1,wallets:defWallets(),people:[],settle:[],events:[],buy:[],ops:[],tasks:[],habits:[],logs:{},expenses:[],cats:defCats(),watch:[],stores:defStores(),set:{cur:'€',budget:0},ts:0});
+function valid(o){const ok=o&&o.v===1&&Array.isArray(o.tasks)&&Array.isArray(o.habits)&&o.logs&&Array.isArray(o.expenses)&&Array.isArray(o.cats)&&o.set;if(ok&&!Array.isArray(o.watch))o.watch=[];if(ok&&!Array.isArray(o.stores))o.stores=defStores();if(ok&&!Array.isArray(o.wallets))o.wallets=defWallets();if(ok&&!Array.isArray(o.people))o.people=[];if(ok&&!Array.isArray(o.settle))o.settle=[];if(ok&&!Array.isArray(o.events))o.events=[];if(ok&&!Array.isArray(o.buy))o.buy=[];if(ok&&!Array.isArray(o.ops))o.ops=[];return ok}
 function load(){try{const r=JSON.parse(localStorage.getItem(KEY));if(valid(r))return r}catch(e){}return fresh()}
 let S=load();
 function save(){S.ts=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}cloudSoon()}
-const V={tab:'home',homeView:0,xc:{},taskTab:'all',sec:'tasks',buyFilter:'all',buyDone:false,watchTab:'plan',watchKind:'all',lastKind:'film',habitDate:today(),habitId:null,month:today().slice(0,7),showDone:false};
+const V={tab:'home',homeView:0,xc:{},taskTab:'all',f:{q:'',type:'all',acc:[],store:[],cat:[],ev:[],min:0,max:0,all:false,sort:'new'},sec:'tasks',buyFilter:'all',buyDone:false,watchTab:'plan',watchKind:'all',lastKind:'film',habitDate:today(),habitId:null,month:today().slice(0,7),showDone:false};
 
 /* ---------- Telegram CloudStorage backup ---------- */
 const cs=()=>(tg&&tg.isVersionAtLeast&&tg.isVersionAtLeast('6.9')&&tg.CloudStorage)||null;
@@ -381,7 +392,7 @@ function mergeState(a,b){
   addMissing(out.tasks,lo.tasks);addMissing(out.expenses,lo.expenses);addMissing(out.cats,lo.cats);if(!Array.isArray(out.watch))out.watch=[];addMissing(out.watch,lo.watch||[]);
   if(!Array.isArray(out.stores))out.stores=defStores();addMissing(out.stores,lo.stores||[]);(lo.stores||[]).forEach(ls=>{const os=out.stores.find(x=>x.id===ls.id);if(os&&!os.logo&&ls.logo)os.logo=ls.logo});
   if(!Array.isArray(out.wallets))out.wallets=defWallets();addMissing(out.wallets,lo.wallets||[]);
-  if(!Array.isArray(out.people))out.people=[];addMissing(out.people,lo.people||[]);if(!Array.isArray(out.settle))out.settle=[];addMissing(out.settle,lo.settle||[]);if(!Array.isArray(out.events))out.events=[];addMissing(out.events,lo.events||[]);if(!Array.isArray(out.buy))out.buy=[];addMissing(out.buy,lo.buy||[]);
+  if(!Array.isArray(out.people))out.people=[];addMissing(out.people,lo.people||[]);if(!Array.isArray(out.settle))out.settle=[];addMissing(out.settle,lo.settle||[]);if(!Array.isArray(out.events))out.events=[];addMissing(out.events,lo.events||[]);if(!Array.isArray(out.buy))out.buy=[];addMissing(out.buy,lo.buy||[]);if(!Array.isArray(out.ops))out.ops=[];addMissing(out.ops,lo.ops||[]);
   const key=h=>h.type+'|'+String(h.name).trim().toLowerCase();
   const map={};
   lo.habits.forEach(h=>{
@@ -798,18 +809,34 @@ function impSheet(step){
   <div class="sfoot"><button class="btn pri grow" data-act="impGo">Импортировать</button><button class="btn" data-act="impBack">Назад</button></div>`,null,'sh2');
 }
 const walletOf=id=>id?(S.wallets.find(w=>w.id===id)||null):null;
-const walletSpent=w=>S.expenses.reduce((a,e)=>e.acc===w.id&&!(e.sp&&e.sp.by!=='me')?a+e.amount:a,0)-S.settle.reduce((a,t)=>t.acc===w.id?a+t.amt:a,0);
+const walletSpent=w=>S.expenses.reduce((a,e)=>e.acc===w.id&&!(e.sp&&e.sp.by!=='me')?a+e.amount:a,0)-S.settle.reduce((a,t)=>t.acc===w.id?a+t.amt:a,0)+(S.ops||[]).reduce((a,o)=>o.t==='in'?(o.acc===w.id?a-o.amt:a):o.t==='tr'?(o.acc===w.id?a+o.amt:o.to===w.id?a-o.amt:a):a,0);
+/* остаток кошелька после каждой операции (по хронологии от начального остатка) */
+function ledgerMap(){
+  const m={};
+  S.wallets.forEach(w=>{
+    const ev=[],push=(id,x,i,dl)=>ev.push({id,d:x.date,t:x.ts||0,i,dl});
+    S.expenses.forEach((e,i)=>{if(e.acc===w.id&&!(e.sp&&e.sp.by!=='me'))push(e.id,e,i,-e.amount)});
+    S.settle.forEach((x,i)=>{if(x.acc===w.id)push(x.id,x,1e6+i,x.amt)});
+    (S.ops||[]).forEach((o,i)=>{if(o.t==='in'){if(o.acc===w.id)push(o.id,o,2e6+i,o.amt)}else if(o.t==='tr'){if(o.acc===w.id)push(o.id+'@f',o,2e6+i,-o.amt);if(o.to===w.id)push(o.id+'@t',o,2e6+i,o.amt)}});
+    ev.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:(a.t-b.t)||(a.i-b.i));
+    let b=+w.base||0;ev.forEach(x=>{b+=x.dl;m[x.id+'@'+w.id]=Math.round(b*100)/100});
+  });
+  return m;
+}
+let LM={};
 const walletBal=w=>Math.round((w.base-walletSpent(w))*100)/100;
 const balCls=n=>n<0?' neg':'';
 function walletsCard(){
   const vis=S.wallets.filter(w=>!w.hide),tot=vis.reduce((a,w)=>a+walletBal(w),0),hid=S.wallets.length-vis.length;
   return {t:'Мои деньги',sub:hid?`скрыто: ${hid}`:'',h:`<div class="big${balCls(tot)}">${money(tot)}</div>
   <div class="wl">${S.wallets.map(w=>{const b=walletBal(w);return `<div class="wrow${w.hide?' hid':''}"><button type="button" class="wmain" data-act="wallet" data-id="${w.id}"><span class="we">${esc(w.e||'💰')}</span><span class="grow"><b>${esc(w.n)}</b></span><span class="wb${balCls(b)}">${money(b)}</span></button><button type="button" class="weye" data-act="wtog" data-id="${w.id}" aria-label="${w.hide?'Показать в общей сумме':'Скрыть из общей суммы'}" title="${w.hide?'Не учитывается в общей сумме':'Учитывается в общей сумме'}">${w.hide?'🙈':'👁'}</button></div>`}).join('')}
-  <button type="button" class="wrow add" data-act="wallet" data-id="">＋ Добавить кошелёк</button></div>`}}
+  <div class="xft" style="margin-top:12px"><button type="button" class="more" data-act="newOp" data-k="in">＋ Доход</button><button type="button" class="more" data-act="newOp" data-k="tr">⇄ Перевод</button><button type="button" class="more" data-act="wallet" data-id="">＋ Кошелёк</button></div></div>`}}
+const WEMO=['💳','💶','💰','🏦','👛','🪙','💵','🐷','📱','💎','🏠','🚗','✈️','🎁','🛒','📈'];
 function walletSheet(id){
   const w=id?walletOf(id):null;const cur=w?walletBal(w):0;
   sheet(`<div class="shh"><h2>${w?'Кошелёк':'Новый кошелёк'}</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb">
   <label>Название</label><input id="w_n" class="inp" maxlength="30" autocomplete="off" placeholder="Например: Карта" value="${w?esc(w.n):''}">
+  <label>Иконка</label><div class="chips">${WEMO.map(e=>`<button type="button" class="chip emo${(w?w.e||'💰':'💰')===e?' on':''}" data-act="pick" data-g="wemo" data-v="${e}">${e}</button>`).join('')}</div><input id="w_e" class="inp" maxlength="8" autocomplete="off" placeholder="или впиши свою эмодзи" style="margin-top:8px">
   <label>${w?'Остаток сейчас':'Сколько денег сейчас'}</label><input id="w_b" class="inp" inputmode="decimal" autocomplete="off" placeholder="0" value="${w?fmtIn(cur):''}">
   ${w?`<label>Пополнить на</label><input id="w_p" class="inp" inputmode="decimal" autocomplete="off" placeholder="например, зарплата или снял с карты">`:''}
   <div class="sub" style="margin-top:10px">Новые траты, привязанные к этому кошельку, автоматически вычитаются из остатка. Можно писать выражения: 100−20,5.</div></div>
@@ -822,13 +849,11 @@ function xcar(id,sl){
 function xcStep(id,n,go){const el=document.querySelector(`.car[data-car="${id}"]`);const cnt=el?el.querySelectorAll('.dots i').length:1;V.xc[id]=go!=null?go:((V.xc[id]||0)+n+cnt)%cnt;hap();render()}
 const catRow=(k,v,tot)=>{const c=catOf(k);return `<div class="crow"><div class="dot" style="background:color-mix(in srgb,${c.c} 18%,transparent)">${esc(c.e)}</div><div class="grow"><b>${esc(c.n)}</b></div><div class="r">${money(v)}<small>${Math.round(v/tot*100)}%</small></div></div>`};
 const storeRow=(k,v,tot)=>{const st=storeOf(k);return `<div class="crow">${stile(st,true)}<div class="grow"><b>${esc(st.n)}</b></div><div class="r">${money(v)}<small>${Math.round(v/tot*100)}%</small></div></div>`};
-const bigRow=e=>{const c=catOf(e.cat);return `<button class="crow ex" data-act="eexp" data-id="${e.id}" style="width:100%;text-align:left"><div class="dot" style="background:color-mix(in srgb,${c.c} 18%,transparent)">${esc(c.e)}</div><div class="grow"><b>${esc(e.note||c.n)}</b><div class="sub">${dfull(e.date)}</div></div><div class="r">${money(e.amount)}</div></button>`};
 function fullSheet(k){
   if(k==='ev'){sheet(`<div class="shh"><h2>События</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb">${evSorted().map(evRow).join('')}</div>`,null,'sh2');return}
   const m=V.month,list=monthExp(m),tot=sumE(list)||1;let t,body;
   if(k==='cat'){const by={};list.forEach(e=>by[e.cat]=(by[e.cat]||0)+my(e));t='Категории';body=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([a,b])=>catRow(a,b,tot)).join('')}
-  else if(k==='store'){const by={};list.forEach(e=>{if(storeOf(e.store))by[e.store]=(by[e.store]||0)+my(e)});t='Магазины';body=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([a,b])=>storeRow(a,b,tot)).join('')}
-  else{t='Крупнейшие траты';body=[...list].sort((a,b)=>b.amount-a.amount).map(bigRow).join('')}
+  else{const by={};list.forEach(e=>{if(storeOf(e.store))by[e.store]=(by[e.store]||0)+my(e)});t='Магазины';body=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([a,b])=>storeRow(a,b,tot)).join('')}
   sheet(`<div class="shh"><h2>${t}</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb"><div class="sub" style="margin-bottom:6px">${MONN[+m.slice(5)-1]} ${m.slice(0,4)} · ${money(sumE(list))}</div>${body||'<div class="empty">Нет данных</div>'}</div>`,null,'sh2');
 }
 /* ---------- общие траты и долги ---------- */
@@ -920,6 +945,67 @@ function splUpdate(){
   const all=new Set(w);if(by!=='me')all.add(by);const n=all.size+1,a=calc($('#f_a').value)||0,sh=a/n;
   box.textContent=a?(by==='me'?`÷${n}: по ${money(Math.round(sh*100)/100)}. ${[...all].map(pname).join(', ')} должны тебе по ${money(Math.round(sh*100)/100)}`:`÷${n}: по ${money(Math.round(sh*100)/100)}. заплатил ${pname(by)}, ты должен ему/ей ${money(Math.round(sh*100)/100)}`):`Делим на ${n}`;
 }
+const SORTN={new:'Сначала новые',old:'Сначала старые',big:'Сначала дорогие',small:'Сначала дешёвые'};
+const nFilt=()=>{const F=V.f;return (F.type!=='all')+F.acc.length+F.store.length+F.cat.length+F.ev.length+((F.min>0||F.max>0)?1:0)+(F.all?1:0)};
+function fChips(){
+  const F=V.f,c=[];const add=(g,v,l)=>c.push(`<button class="fchip on" data-act="frm" data-g="${g}" data-v="${v}">${l} <b>✕</b></button>`);
+  if(F.type!=='all')add('type','',{exp:'Расходы',in:'Доходы',tr:'Переводы'}[F.type]);
+  F.acc.forEach(v=>{const w=walletOf(v);add('acc',v,v==='-'?'Без кошелька':w?esc((w.e||'')+' '+w.n):'?')});
+  F.cat.forEach(v=>{const x=catOf(v);add('cat',v,esc(x.e+' '+x.n))});
+  F.store.forEach(v=>{const x=storeOf(v);add('store',v,v==='-'?'Без магазина':x?esc(x.n):'?')});
+  F.ev.forEach(v=>{const x=evOf(v);add('ev',v,v==='-'?'Без события':x?esc(x.e+' '+x.n):'?')});
+  if(F.min>0||F.max>0)add('sum','',(F.min>0?'от '+money(F.min):'')+(F.min>0&&F.max>0?' ':'')+(F.max>0?'до '+money(F.max):''));
+  if(F.all)add('all','','Всё время');
+  return c.length?`<div class="fchips">${c.join('')}<button class="fchip" data-act="freset">Сбросить</button></div>`:'';
+}
+function expToolbar(){const n=nFilt();
+  return `<div class="ftool"><label class="fsearch"><span>🔍</span><input id="fq" placeholder="Поиск по тратам" value="${esc(V.f.q)}" autocomplete="off"></label><button class="fbtn${n?' on':''}" data-act="fopen">⚙ Фильтры${n?`<b>${n}</b>`:''}</button></div><div id="fch">${fChips()}</div>
+  <div class="fhead"><h3>Операции</h3><button class="fsort" data-act="fsort">⇅ ${SORTN[V.f.sort]||SORTN.new}</button></div>`}
+function fItems(){
+  const F=V.f,out=[],q=F.q.trim().toLowerCase(),min=+F.min||0,max=+F.max||0;
+  const inScope=d=>F.all||d.startsWith(V.month);
+  const accOk=a=>!F.acc.length||F.acc.includes(a||'-');
+  const amtOk=a=>(!(min>0)||a>=min)&&(!(max>0)||a<=max);
+  const attr=F.store.length||F.cat.length||F.ev.length;
+  if(F.type==='all'||F.type==='exp')S.expenses.forEach((e,i)=>{
+    if(!inScope(e.date)||!accOk(e.acc)||!amtOk(e.amount))return;
+    if(F.store.length&&!F.store.includes(e.store&&storeOf(e.store)?e.store:'-'))return;
+    if(F.cat.length&&!F.cat.includes(e.cat))return;
+    if(F.ev.length&&!F.ev.includes(e.ev&&evOf(e.ev)?e.ev:'-'))return;
+    if(q){const st=storeOf(e.store),ev=evOf(e.ev);if(![e.note,catOf(e.cat).n,st&&st.n,ev&&ev.n].join(' ').toLowerCase().includes(q))return}
+    out.push({k:'e',x:e,d:e.date,t:e.ts||0,i,a:e.amount});
+  });
+  if(!attr&&F.type!=='exp')(S.ops||[]).forEach((o,i)=>{
+    if(F.type==='in'&&o.t!=='in'||F.type==='tr'&&o.t!=='tr')return;
+    if(!inScope(o.date)||!amtOk(o.amt))return;
+    if(F.acc.length&&!(accOk(o.acc)||(o.t==='tr'&&accOk(o.to))))return;
+    if(q&&![o.note,o.t==='in'?'доход':'перевод'].join(' ').toLowerCase().includes(q))return;
+    out.push({k:'o',x:o,d:o.date,t:o.ts||0,i:1e6+i,a:o.amt});
+  });
+  const so=F.sort;
+  out.sort((a,b)=>so==='big'?b.a-a.a:so==='small'?a.a-b.a:(so==='old'?1:-1)*((a.d<b.d?-1:a.d>b.d?1:(a.t-b.t)||(a.i-b.i))));
+  return out;
+}
+const opTile=o=>`<div class="dot crow" style="width:34px;height:34px;border-radius:11px;background:color-mix(in srgb,${o.t==='in'?'#2f9e44':'#4c6ef5'} 18%,transparent);display:flex;align-items:center;justify-content:center;flex:none">${o.t==='in'?'💰':'🔁'}</div>`;
+const wname=id=>{const w=walletOf(id);return w?(w.e||'')+' '+w.n:'—'};
+const opRow=(o,flat)=>{
+  const bal=id=>LM[id+'@'+(id.endsWith('@t')?o.to:o.acc)];
+  const sub=o.t==='in'?[flat&&dfull(o.date),wname(o.acc)].filter(Boolean):[flat&&dfull(o.date),wname(o.acc)+' → '+wname(o.to)].filter(Boolean);
+  const b1=o.t==='in'?LM[o.id+'@'+o.acc]:LM[o.id+'@f@'+o.acc],b2=o.t==='tr'?LM[o.id+'@t@'+o.to]:null;
+  const bl=[b1!=null&&(o.t==='in'?'остаток ':'остаток ')+money(b1),b2!=null&&(wname(o.to).trim()+': '+money(b2))].filter(Boolean).join(' · ');
+  return `<button class="ex" data-act="eop" data-id="${o.id}">${opTile(o)}<div class="grow" style="flex:1;min-width:0"><div class="nm">${esc(o.note||(o.t==='in'?'Доход':'Перевод'))}</div><div class="sub">${sub.map(esc).join(' · ')}</div>${bl?`<div class="sub bal">${esc(bl)}</div>`:''}</div><span class="amtc"><b style="${o.t==='in'?'color:#2f9e44':''}">${o.t==='in'?'+':''}${money(o.amt)}</b></span></button>`};
+function expListHtml(){
+  LM=ledgerMap();
+  const F=V.f,items=fItems(),flat=F.sort==='big'||F.sort==='small';
+  const ex=items.filter(x=>x.k==='e').map(x=>x.x),inc=items.filter(x=>x.k==='o'&&x.x.t==='in').reduce((a,x)=>a+x.a,0);
+  const act=nFilt()||F.q.trim();
+  let h=act?`<div class="fsum">Найдено: ${items.length}${ex.length?` · потрачено ${money(Math.round(sumE(ex)*100)/100)}`:''}${inc?` · доходы +${money(inc)}`:''}</div>`:'';
+  if(!items.length)return h+`<div class="empty">${act?'Ничего не найдено.<br>Измени или сбрось фильтры.':'В этом месяце операций нет.<br>Нажми «+», чтобы добавить.'}</div>`;
+  const row=it=>it.k==='e'?expRow(it.x,flat):opRow(it.x,flat);
+  if(flat)return h+`<div class="card" style="padding:4px 16px">${items.map(row).join('')}</div>`;
+  const days=[];items.forEach(it=>{let g=days[days.length-1];if(!g||g.d!==it.d){g={d:it.d,l:[]};days.push(g)}g.l.push(it)});
+  return h+days.map(g=>{const t=sumE(g.l.filter(x=>x.k==='e').map(x=>x.x));return `<div class="dg"><span>${dfull(g.d)}</span><span>${t?money(Math.round(t*100)/100):''}</span></div><div class="card" style="padding:4px 16px">${g.l.map(row).join('')}</div>`}).join('');
+}
 function expView(){
   const m=V.month,list=monthExp(m),tot=sumE(list),nd=daysIn(m),cm=today().slice(0,7),isCur=m===cm;
   const elapsed=isCur?+today().slice(8):(m>cm?0:nd);
@@ -930,32 +1016,49 @@ function expView(){
    <div class="sub" style="margin-top:4px">${delta==null?'нет данных за прошлый месяц':`${delta>0?'▲':delta<0?'▼':'='} ${Math.abs(delta)}% к прошлому месяцу`}</div>
    ${bud?`<div class="pbar"><i class="${tot>bud?'over':''}" style="width:${Math.min(100,tot/bud*100)}%"></i></div><div class="sub" style="margin-top:6px">${tot>bud?`Перерасход ${money(tot-bud)}`:`Осталось ${money(bud-tot)}`} из ${money(bud)}</div>`:''}</div>
   <div class="grid3"><div class="st"><b>${money(Math.round(avg))}</b><span>в день</span></div><div class="st"><b>${isCur&&elapsed?money(Math.round(avg*nd)):'—'}</b><span>прогноз на месяц</span></div><div class="st"><b>${list.length}</b><span>трат</span></div></div>`;
-  if(!list.length)return h+`<div class="empty">В этом месяце трат нет.<br>Нажми «+», чтобы добавить.</div>`;
-  const by={};list.forEach(e=>{by[e.cat]=(by[e.cat]||0)+my(e)});
-  const rows=Object.entries(by).sort((a,b)=>b[1]-a[1]);
-  const bs={};list.forEach(e=>{if(storeOf(e.store))bs[e.store]=(bs[e.store]||0)+my(e)});
-  const srows=Object.entries(bs).sort((a,b)=>b[1]-a[1]);
-  const c1={t:'Категории',sub:money(tot),all:rows.length>4?'cat':null,h:`<div class="stack">${rows.map(([k,v])=>`<i style="flex:${v};background:${catOf(k).c}"></i>`).join('')}</div>${rows.slice(0,4).map(([k,v])=>catRow(k,v,tot)).join('')}`};
-  const c2=srows.length?{t:'Магазины',sub:`${srows.length} шт.`,all:srows.length>4?'store':null,h:srows.slice(0,4).map(([k,v])=>storeRow(k,v,tot)).join('')}:null;
-  h+=xcar('c1',[c1,c2]);
-  const dm=dayMap(),dv=[];for(let i=1;i<=nd;i++)dv.push(dm[`${m}-${pad(i)}`]||0);
-  const mx=Math.max(...dv,1);
-  const d1={t:'По дням',sub:MONN[+m.slice(5)-1].toLowerCase(),h:`<div class="bars" style="--c:var(--ac);gap:2px">${dv.map((v,i)=>{const d=`${m}-${pad(i+1)}`;return `<div class="bc" data-act="dbar" data-d="${d}"><div class="bw"><div class="bb ok" style="height:${v?Math.max(5,v/mx*100):0}%"></div></div><span>${(i+1)%5===0||i===0?i+1:''}</span></div>`}).join('')}</div>`};
-  const t0=today(),wsum=[0,0,0,0,0,0,0];
-  for(let i=0;i<84;i++){const d=addDays(t0,-i);wsum[dow(d)]+=dm[d]||0}
-  const nz=Object.values(dm).filter(x=>x>0).sort((a,b)=>a-b);
-  const q=nz.length?nz[Math.min(nz.length-1,Math.floor(nz.length*.9))]:1;
-  const big=[...list].sort((a,b)=>b.amount-a.amount).slice(0,3);
-  const d2={t:'Карта расходов',sub:'последние месяцы',h:heat({color:'#f76707',act:'ecell',level:d=>{const v=dm[d]||0;if(!v)return 0;const r=Math.min(1,v/q);return r<.25?1:r<.5?2:r<.8?3:4}})};
-  const d3={t:'В среднем по дням недели',sub:'за 12 недель',h:wbars(wsum.map(x=>x/12),'#f76707',v=>money(Math.round(v)))};
-  h+=xcar('c2',[d1,d2,d3]);
-  const nbig=list.length;
-  h+=`<div class="card"><div class="chead" style="margin-bottom:6px"><h3 style="margin:0">Крупнейшие траты</h3>${nbig>3?`<button class="more" style="margin:0" data-act="full" data-k="big">Все ${nbig} ›</button>`:''}</div>${big.map(bigRow).join('')}</div>`;
-  const days=[...new Set(list.map(e=>e.date))].sort().reverse();
-  h+=`<h3 style="margin:18px 4px 0">Операции</h3>`+days.map(d=>{
-    const items=list.filter(e=>e.date===d);
-    return `<div class="dg"><span>${dfull(d)}</span><span>${money(sumE(items))}</span></div><div class="card" style="padding:4px 16px">${items.map(expRow).join('')}</div>`}).join('');
-  return h;
+  if(list.length){
+    const by={};list.forEach(e=>{by[e.cat]=(by[e.cat]||0)+my(e)});
+    const rows=Object.entries(by).sort((a,b)=>b[1]-a[1]);
+    const bs={};list.forEach(e=>{if(storeOf(e.store))bs[e.store]=(bs[e.store]||0)+my(e)});
+    const srows=Object.entries(bs).sort((a,b)=>b[1]-a[1]);
+    const c1={t:'Категории',sub:money(tot),all:rows.length>4?'cat':null,h:`<div class="stack">${rows.map(([k,v])=>`<i style="flex:${v};background:${catOf(k).c}"></i>`).join('')}</div>${rows.slice(0,4).map(([k,v])=>catRow(k,v,tot)).join('')}`};
+    const c2=srows.length?{t:'Магазины',sub:`${srows.length} шт.`,all:srows.length>4?'store':null,h:srows.slice(0,4).map(([k,v])=>storeRow(k,v,tot)).join('')}:null;
+    h+=xcar('c1',[c1,c2]);
+  }
+  return h+expToolbar()+`<div id="xlist">${expListHtml()}</div>`;
+}
+/* ---------- доходы и переводы ---------- */
+function opSheet(id,kind){
+  const o=id?(S.ops||[]).find(x=>x.id===id):null;if(id&&!o)return;
+  const W=S.wallets,t=o?o.t:(kind||'in');
+  const acc0=o?o.acc:(walletOf(S.set.acc)?S.set.acc:(W[0]&&W[0].id));
+  const from0=o&&t==='tr'?o.acc:(kind==='tr'&&walletOf('card')?'card':acc0);
+  const to0=o&&t==='tr'?o.to:((walletOf('cash')&&from0!=='cash'?walletOf('cash'):W.find(w=>w.id!==from0))||{}).id;
+  const wch=(g,sel)=>W.map(w=>`<button type="button" class="chip${sel===w.id?' on':''}" data-act="pickOne" data-g="${g}" data-v="${w.id}">${esc(w.e||'')} ${esc(w.n)}</button>`).join('');
+  sheet(`<div class="shh"><h2>${o?'Операция':'Новая операция'}</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb">
+  <div class="chips"><button type="button" class="chip${t==='in'?' on':''}" data-act="pick" data-g="otype" data-v="in">＋ Доход</button><button type="button" class="chip${t==='tr'?' on':''}" data-act="pick" data-g="otype" data-v="tr">⇄ Перевод / снятие</button></div>
+  <label>Сумма</label><input id="o_a" class="inp" inputmode="decimal" autocomplete="off" placeholder="0" value="${o?fmtIn(o.amt):''}">
+  <div id="o_in"><label>Куда зачислить</label><div class="chips">${wch('oacc',o&&t==='in'?o.acc:acc0)}</div></div>
+  <div id="o_tr"><label>Откуда</label><div class="chips">${wch('ofrom',from0)}</div><label>Куда</label><div class="chips">${wch('oto',to0)}</div><div class="sub" style="margin-top:8px">Например, снял с карты и положил в наличные: деньги уйдут с одного кошелька и придут на другой.</div></div>
+  <label>Заметка</label><input id="o_n" class="inp" maxlength="60" autocomplete="off" placeholder="Например: зарплата, снял в банкомате" value="${o?esc(o.note||''):''}">
+  <label>Дата</label><input id="o_d" class="inp" type="date" value="${o?o.date:today()}"></div>
+  <div class="sfoot"><button class="btn pri grow" data-act="saveOp" data-id="${id||''}">Сохранить</button>${o?`<button class="btn dng" data-act="delOp" data-id="${id}">Удалить</button>`:''}</div>`,()=>syncOp(),'sh2');
+}
+function syncOp(){const t=gv('otype')||'in';const a=$('#o_in'),b=$('#o_tr');if(a)a.hidden=t!=='in';if(b)b.hidden=t!=='tr'}
+function filterSheet(){
+  const F=V.f;
+  const grp=(g,label,arr,sel)=>arr.length?`<label>${label}</label><div class="chips">${arr.map(([v,l])=>`<button type="button" class="chip${sel.includes(v)?' on':''}" data-act="pickMulti" data-g="${g}" data-v="${v}">${l}</button>`).join('')}</div>`:'';
+  const one=(g,label,arr,cur)=>`<label>${label}</label><div class="chips">${arr.map(([v,l])=>`<button type="button" class="chip${cur===v?' on':''}" data-act="pickOne" data-g="${g}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  sheet(`<div class="shh"><h2>Фильтры</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb">
+  ${one('ftype','Тип',[['exp','Расходы'],['in','Доходы'],['tr','Переводы']],F.type==='all'?'':F.type)}
+  ${one('fall','Период',[['1','Всё время']],F.all?'1':'')}
+  <div class="sub" style="margin-top:4px">Без галки показывается выбранный месяц.</div>
+  ${grp('facc','Кошелёк',S.wallets.map(w=>[w.id,esc((w.e||'')+' '+w.n)]).concat([['-','Без кошелька']]),F.acc)}
+  ${grp('fcat','Категория',S.cats.map(c=>[c.id,esc(c.e+' '+c.n)]),F.cat)}
+  ${grp('fstore','Магазин',S.stores.map(x=>[x.id,esc(x.n)]).concat([['-','Без магазина']]),F.store)}
+  ${grp('fev','Событие',(S.events||[]).map(x=>[x.id,esc(x.e+' '+x.n)]).concat((S.events||[]).length?[['-','Без события']]:[]),F.ev)}
+  <label>Сумма</label><div class="qrow" style="gap:8px"><input id="f_min" style="flex:1" class="inp" inputmode="decimal" autocomplete="off" placeholder="от" value="${F.min>0?fmtIn(F.min):''}"><input id="f_max" style="flex:1" class="inp" inputmode="decimal" autocomplete="off" placeholder="до" value="${F.max>0?fmtIn(F.max):''}"></div></div>
+  <div class="sfoot"><button class="btn pri grow" data-act="fapply">Показать</button><button class="btn" data-act="freset">Сбросить</button></div>`,null,'sh2');
 }
 const UNITS=['шт','г','кг','мл','л','уп'];
 const storeOf=id=>id?(S.stores.find(x=>x.id===id)||null):null;
@@ -965,8 +1068,9 @@ const safeLogo=l=>typeof l==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Z
 const stile=(st,sm)=>{if(!st)return '';const lg=safeLogo(st.logo);return `<span class="stile${sm?' sm':''}"${lg?'':` style="background:hsl(${hueOf(st.n)} 30% 46%)"`}>${lg?`<img src="${lg}" alt="">`:esc(monoOf(st.n))}</span>`};
 const qtyStr=e=>e.qty?fmtN(e.qty)+(e.unit?' '+e.unit:''):'';
 const etile=e=>{const st=storeOf(e.store);if(st)return stile(st,true);const c=catOf(e.cat);return `<div class="dot crow" style="width:34px;height:34px;border-radius:11px;background:color-mix(in srgb,${c.c} 18%,transparent);display:flex;align-items:center;justify-content:center;flex:none">${esc(c.e)}</div>`};
-const expRow=e=>{const c=catOf(e.cat),st=storeOf(e.store);const sub=[c.n,st&&st.n,qtyStr(e),e.sp&&e.sp.by!=='me'&&e.sp.w&&e.sp.w.length?'платил '+pname(e.sp.by):'',evOf(e.ev)?evOf(e.ev).e+' '+evOf(e.ev).n:''].filter(Boolean).map(esc).join(' · ');
-  return `<button class="ex" data-act="eexp" data-id="${e.id}">${etile(e)}<div class="grow" style="flex:1;min-width:0"><div class="nm">${esc(e.note||c.n)}</div><div class="sub">${sub}</div></div><span class="amtc">${spAmt(e)}${spShare(e)}</span></button>`};
+const expRow=(e,flat)=>{const c=catOf(e.cat),st=storeOf(e.store);const sub=[flat&&dfull(e.date),c.n,st&&st.n,qtyStr(e),e.sp&&e.sp.by!=='me'&&e.sp.w&&e.sp.w.length?'платил '+pname(e.sp.by):'',evOf(e.ev)?evOf(e.ev).e+' '+evOf(e.ev).n:''].filter(Boolean).map(esc).join(' · ');
+  const w=walletOf(e.acc),b=w&&LM[e.id+'@'+e.acc];
+  return `<button class="ex" data-act="eexp" data-id="${e.id}">${etile(e)}<div class="grow" style="flex:1;min-width:0"><div class="nm">${esc(e.note||c.n)}</div><div class="sub">${sub}</div>${b!=null?`<div class="sub bal">${esc((w.e||'')+' '+w.n)} · остаток ${money(b)}</div>`:''}</div><span class="amtc">${spAmt(e)}${spShare(e)}</span></button>`};
 
 /* calculator: safe expression parser (no eval) */
 function calc(str){
@@ -1166,7 +1270,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.id==='tp_in'){e.preventDefault();ACT.tpDone()}
   if(e.key==='Escape'&&TP)ACT.tpClose();
 });
-document.addEventListener('input',e=>{const id=e.target.id;if(id==='tp_in')tpTyped(e.target,e);else if(id==='f_a'){calcUpdate();splUpdate()}else if(id==='f_nt')suggUpdate()});
+document.addEventListener('input',e=>{const id=e.target.id;if(id==='tp_in')tpTyped(e.target,e);else if(id==='f_a'){calcUpdate();splUpdate()}else if(id==='f_nt')suggUpdate();else if(id==='fq'){V.f.q=e.target.value;const x=$('#xlist');if(x)x.innerHTML=expListHtml()}});
 document.addEventListener('mousedown',e=>{if(e.target.closest&&e.target.closest('[data-keep]'))e.preventDefault()});
 document.addEventListener('click',e=>{if(e.target.id==='tp_in'){try{e.target.select()}catch(_){}}});
 try{tg&&tg.BackButton&&tg.BackButton.onClick(()=>ACT.back())}catch(e){}
@@ -1265,7 +1369,7 @@ let sx=null,sy=0,sxc=null;
 document.addEventListener('touchstart',e=>{const t=e.touches[0];const cr=e.target.closest('.car');sx=cr&&!e.target.closest('.hscroll')?t.clientX:null;sxc=cr&&cr.dataset.car||null;sy=t.clientY},{passive:true});
 document.addEventListener('touchend',e=>{if(sx==null)return;const t=e.changedTouches[0],dx=t.clientX-sx;if(Math.abs(dx)>50&&Math.abs(t.clientY-sy)<40){if(sxc){xcStep(sxc,dx<0?1:-1);sx=null;return}V.homeView=(V.homeView+(dx<0?1:-1)+2)%2;hap();render()}sx=null},{passive:true});
 ACT.nav=t=>{V.tab=t.dataset.v;V.habitId=null;render();scrollTo(0,0)};
-ACT.pick=t=>{if(t.dataset.lock)return;const g=t.dataset.g;document.querySelectorAll(`.sh [data-g="${g}"]`).forEach(x=>x.classList.toggle('on',x===t));if(g==='type')syncHabit();if(g==='ws')syncWatch();hap()};
+ACT.pick=t=>{if(t.dataset.lock)return;const g=t.dataset.g;document.querySelectorAll(`.sh [data-g="${g}"]`).forEach(x=>x.classList.toggle('on',x===t));if(g==='otype')syncOp();if(g==='type')syncHabit();if(g==='ws')syncWatch();hap()};
 /* tasks */
 ACT.tt=t=>{V.taskTab=V.taskTab===t.dataset.v?'all':t.dataset.v;render()};
 ACT.addTask=addTask;
@@ -1401,6 +1505,28 @@ ACT.impGo=()=>{
   IMP=null;save();closeSheet();hap();render();toast('Импортировано: '+n)};
 
 ACT.newExp=()=>expSheet(null);
+ACT.newOp=t=>opSheet(null,t.dataset.k);
+ACT.eop=t=>opSheet(t.dataset.id);
+ACT.saveOp=t=>{
+  const typ=gv('otype')||'in',a=calc($('#o_a').value);if(!(a>0))return toast('Введи сумму');
+  const o={t:typ,amt:a,date:$('#o_d').value||today(),note:$('#o_n').value.trim()};
+  if(typ==='in'){o.acc=gv('oacc');if(!o.acc)return toast('Выбери кошелёк')}
+  else{o.acc=gv('ofrom');o.to=gv('oto');if(!o.acc||!o.to)return toast('Выбери оба кошелька');if(o.acc===o.to)return toast('Кошельки должны отличаться')}
+  const id=t.dataset.id;if(!Array.isArray(S.ops))S.ops=[];
+  if(id){const x=S.ops.find(z=>z.id===id);if(!x)return closeSheet();Object.assign(x,o);if(typ==='in')delete x.to}else S.ops.push({id:uid(),ts:Date.now(),...o});
+  V.month=o.date.slice(0,7);save();closeSheet();hap();render()};
+ACT.delOp=t=>ask('Удалить операцию? Остатки кошельков пересчитаются.',()=>{S.ops=S.ops.filter(x=>x.id!==t.dataset.id);save();closeSheet();render()});
+ACT.fopen=()=>filterSheet();
+ACT.fsort=()=>sheet(`<div class="shh"><h2>Сортировка</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb"><div class="chips" style="flex-direction:column">${Object.entries(SORTN).map(([k,l])=>`<button type="button" class="chip${V.f.sort===k?' on':''}" data-act="fsortset" data-v="${k}" style="text-align:left;padding:13px 14px">${l}</button>`).join('')}</div></div>`,null,'sh2');
+ACT.fsortset=t=>{V.f.sort=t.dataset.v;closeSheet();render()};
+ACT.fapply=()=>{
+  const sel=g=>[...document.querySelectorAll(`.sh [data-g="${g}"].on`)].map(x=>x.dataset.v);
+  const mn=$('#f_min').value.trim(),mx=$('#f_max').value.trim(),a=mn?calc(mn):0,b=mx?calc(mx):0;
+  if(a==null||b==null)return toast('Не понял сумму');
+  const F=V.f;F.type=gv('ftype')||'all';F.all=gv('fall')==='1';F.acc=sel('facc');F.cat=sel('fcat');F.store=sel('fstore');F.ev=sel('fev');F.min=a||0;F.max=b||0;
+  closeSheet();render()};
+ACT.freset=()=>{const q=V.f.q,so=V.f.sort;V.f={q:'',type:'all',acc:[],store:[],cat:[],ev:[],min:0,max:0,all:false,sort:so};V.f.q=q;closeSheet();render()};
+ACT.frm=t=>{const F=V.f,g=t.dataset.g,v=t.dataset.v;if(g==='type')F.type='all';else if(g==='all')F.all=false;else if(g==='sum'){F.min=0;F.max=0}else F[g]=F[g].filter(x=>x!==v);render()};
 ACT.evSheet=t=>eventSheet(t.dataset.id||null);
 ACT.newEvIn=()=>{const b=$('#nebox');b.hidden=!b.hidden;b.style.display=b.hidden?'none':'flex';if(!b.hidden)$('#ne_n').focus()};
 ACT.addEvIn=()=>{const q=evParse($('#ne_n').value);if(!q.n)return toast('Введи название');const ev={id:uid(),n:q.n,e:q.e};S.events.push(ev);save();$('#evbox').outerHTML=evChips(ev.id);hap()};
@@ -1414,6 +1540,7 @@ ACT.saveWallet=t=>{
   const pi=$('#w_p')?$('#w_p').value.trim():'',p=pi===''?0:calc(pi);if(p==null)return toast('Не понял сумму пополнения');
   const id=t.dataset.id;let w=id?walletOf(id):null;
   if(!w){w={id:uid(),n,e:'💰',base:0};S.wallets.push(w)}
+  {const cu=$('#w_e').value.trim(),m=cu&&evParse(cu);w.e=m&&m.e&&m.e!=='🏷️'?m.e:(gv('wemo')||w.e||'💰')}
   w.n=n;const spent=walletSpent(w);
   w.base=Math.round((b+p+spent)*100)/100;save();closeSheet();hap();render()};
 ACT.delWallet=t=>ask('Удалить кошелёк? Траты останутся, но перестанут списываться.',()=>{S.wallets=S.wallets.filter(w=>w.id!==t.dataset.id);save();closeSheet();render()});
@@ -1423,7 +1550,7 @@ ACT.saveExp=t=>{
   const q=numVal($('#f_q').value);
   const o={amount:a,cat:gv('cat')||'other',note:$('#f_nt').value.trim(),date:$('#f_d').value||today(),store:gv('store')||null,qty:q>0?q:null,unit:q>0?(gv('unit')||'шт'):null,acc:gv('acc')||null,ev:gv('ev')||null};
   {const w=selWith();let by=gv('by')||'me';if(w.length){if(by!=='me'&&!w.includes(by))w.push(by);o.sp={by,w};if(by!=='me')o.acc=null}else o.sp=null}
-  const id=t.dataset.id;if(id)Object.assign(S.expenses.find(e=>e.id===id),o);else S.expenses.push({id:uid(),...o});
+  const id=t.dataset.id;if(id)Object.assign(S.expenses.find(e=>e.id===id),o);else S.expenses.push({id:uid(),ts:Date.now(),...o});
   if(!id&&o.acc)S.set.acc=o.acc;V.month=o.date.slice(0,7);save();closeSheet();hap();render();
 };
 ACT.stToggle=t=>{const g=$('#stg');g.hidden=!g.hidden;t.classList.toggle('open',!g.hidden);hap()};
@@ -1438,7 +1565,7 @@ ACT.person=t=>personSheet(t.dataset.id||null);
 ACT.settle=t=>settleSheet(t.dataset.id);
 ACT.savePerson=t=>{const n=$('#pp_n').value.trim();if(!n)return toast('Введи имя');const id=t.dataset.id;if(id)personOf(id).n=n;else S.people.push({id:uid(),n});save();closeSheet();hap();render()};
 ACT.delPerson=t=>ask('Удалить человека? Общие траты останутся, но долг по ним перестанет считаться.',()=>{S.people=S.people.filter(p=>p.id!==t.dataset.id);save();closeSheet();render()});
-ACT.saveSettle=t=>{const a=calc($('#st_a').value);if(!(a>0))return toast('Введи сумму');const dir=gv('dir')||'in',acc=gv('sacc')||null;S.settle.push({id:uid(),p:t.dataset.id,amt:dir==='in'?a:-a,date:$('#st_d').value||today(),acc});save();closeSheet();hap();render();toast('Записано')};
+ACT.saveSettle=t=>{const a=calc($('#st_a').value);if(!(a>0))return toast('Введи сумму');const dir=gv('dir')||'in',acc=gv('sacc')||null;S.settle.push({id:uid(),ts:Date.now(),p:t.dataset.id,amt:dir==='in'?a:-a,date:$('#st_d').value||today(),acc});save();closeSheet();hap();render();toast('Записано')};
 ACT.delSettle=t=>ask('Удалить запись о возврате?',()=>{S.settle=S.settle.filter(x=>x.id!==t.dataset.id);save();closeSheet();render()});
 ACT.op=t=>{
   const i=$('#f_a');if(!i)return;const v=t.dataset.v;
@@ -1574,7 +1701,7 @@ let pollN=0,lastAct=Date.now();
     poll();
   },Date.now()-lastAct<90000?2000:7000);
 })();
-const VERSION='2026-12-15.5';
+const VERSION='2026-12-15.6';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
