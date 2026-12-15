@@ -17,6 +17,25 @@ body.kb{padding-bottom:45vh}
 #app{max-width:560px;margin:0 auto;padding:0 16px}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
 input,textarea,select{font:inherit;font-size:16px;color:var(--tx)}
+.addbar{display:flex;align-items:center;gap:6px;background:var(--card);border-radius:16px;padding:5px 5px 5px 16px;box-shadow:var(--sh);border:1.5px solid transparent;margin-bottom:12px}
+.addbar:focus-within{border-color:var(--ac)}
+.addbar input{flex:1;min-width:0;border:0;background:transparent;outline:none;font:inherit;color:var(--tx);padding:9px 0;-webkit-appearance:none;appearance:none}
+.addbar button{width:40px;height:40px;border-radius:12px;background:var(--ac);color:#fff;font-size:24px;line-height:1;flex:none;display:flex;align-items:center;justify-content:center}
+.fchips{display:flex;gap:8px;overflow-x:auto;margin-bottom:14px;padding:2px 1px 6px;scrollbar-width:none}
+.fchips::-webkit-scrollbar{display:none}
+.fchip{flex:none;padding:8px 14px;border-radius:999px;background:var(--card);box-shadow:var(--sh);font-size:14px;font-weight:500;color:var(--tx);display:flex;align-items:center;gap:7px;border:1px solid var(--ln)}
+.fchip.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.fchip b{font-size:12px;font-weight:600;color:var(--ac)}
+.fchip.on b{color:#fff;opacity:.85}
+.bprog{display:flex;flex-direction:column;gap:0;margin:0 4px 14px;font-size:13px;color:var(--mu)}
+.bprog b{color:var(--tx);font-size:15px}
+.bprog .pbar{height:5px;margin-top:8px}
+.bgrp{padding:6px 16px 4px}
+.bgh{display:flex;align-items:center;gap:10px;padding:8px 0 10px;border-bottom:1px solid var(--ln)}
+.bgh b{flex:1;font-size:15px}
+.bgh span:last-child{color:var(--mu);font-size:13px;font-weight:600}
+.qty{flex:none;font-size:12.5px;color:var(--mu);background:var(--cell);padding:3px 10px;border-radius:999px;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bempty{padding:48px 24px;line-height:1.5;font-size:14px}
 .ht{display:flex;align-items:center;margin-bottom:2px}.ht button{font-size:22px;font-weight:700;letter-spacing:-.02em;color:var(--mu);padding:2px 13px;line-height:1.15;border-left:1px solid color-mix(in srgb,var(--tx) 22%,transparent)}.ht button:first-child{padding-left:0;border-left:0}.ht button.on{color:var(--tx)}
 h1{font-size:26px;margin:0;letter-spacing:-.02em}
 h2{font-size:20px;margin:4px 0 14px}
@@ -305,7 +324,7 @@ function valid(o){const ok=o&&o.v===1&&Array.isArray(o.tasks)&&Array.isArray(o.h
 function load(){try{const r=JSON.parse(localStorage.getItem(KEY));if(valid(r))return r}catch(e){}return fresh()}
 let S=load();
 function save(){S.ts=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}cloudSoon()}
-const V={tab:'home',homeView:0,xc:{},taskTab:'today',sec:'tasks',buyFilter:'all',buyDone:false,watchTab:'plan',watchKind:'all',lastKind:'film',habitDate:today(),habitId:null,month:today().slice(0,7),showDone:false};
+const V={tab:'home',homeView:0,xc:{},taskTab:'all',sec:'tasks',buyFilter:'all',buyDone:false,watchTab:'plan',watchKind:'all',lastKind:'film',habitDate:today(),habitId:null,month:today().slice(0,7),showDone:false};
 
 /* ---------- Telegram CloudStorage backup ---------- */
 const cs=()=>(tg&&tg.isVersionAtLeast&&tg.isVersionAtLeast('6.9')&&tg.CloudStorage)||null;
@@ -516,24 +535,27 @@ function taskGroups(){
 }
 const overdueN=()=>{const t0=today();return S.tasks.filter(t=>!t.done&&t.type==='day'&&t.date<t0).length};
 const overdueBtn=()=>{const n=overdueN();return n?`<button class="mini" data-act="rollOver">↷ Перенести просроченные на сегодня (${n})</button>`:''};
-const secHead=()=>`<div class="hd"><div><div class="ht">${[['tasks','Задачи'],['buy','Купить'],['watch','Посмотреть']].map(([k,l])=>`<button class="${V.sec===k?'on':''}" data-act="sec" data-v="${k}">${l}</button>`).join('')}</div><div class="sub">${dfull(today())}</div></div></div>`;
+const secHead=()=>`<div class="hd"><div><div class="ht">${[['tasks','Задачи'],['buy','Купить'],['watch','Посмотреть']].map(([k,l])=>`<button class="${V.sec===k?'on':''}" data-act="sec" data-v="${k}">${l}</button>`).join('')}</div><div class="sub">${V.sec==='buy'?(()=>{const n=(S.buy||[]).filter(x=>!x.done).length;return n?`осталось купить: ${n}`:'список покупок'})():V.sec==='watch'?(()=>{const n=S.watch.filter(x=>x.status==='plan').length;return n?`в планах: ${n}`:'фильмы, сериалы, книги, игры'})():dfull(today())}</div></div></div>`;
 /* ---------- список покупок ---------- */
-function buyItem(x){const st=storeOf(x.store);return `<div class="task${x.done?' dn':''}"><button class="cb${x.done?' on':''}" data-act="tglBuy" data-id="${x.id}">${x.done?'✓':''}</button><div class="tt" data-act="ebuy" data-id="${x.id}">${esc(x.title)}${x.qty?`<small style="color:var(--mu)">${esc(x.qty)}</small>`:''}</div></div>`}
+function buyItem(x){return `<div class="task${x.done?' dn':''}"><button class="cb${x.done?' on':''}" data-act="tglBuy" data-id="${x.id}">${x.done?'✓':''}</button><div class="tt" data-act="ebuy" data-id="${x.id}">${esc(x.title)}</div>${x.qty?`<span class="qty" data-act="ebuy" data-id="${x.id}">${esc(x.qty)}</span>`:''}</div>`}
 function buyView(){
-  const B=S.buy||[],f=V.buyFilter,open=B.filter(x=>!x.done),dn=B.filter(x=>x.done);
+  const B=S.buy||[],open=B.filter(x=>!x.done),dn=B.filter(x=>x.done);
   const has=new Set(open.map(x=>x.store&&storeOf(x.store)?x.store:'none'));
-  if(f!=='all'&&f!=='none'&&!storeOf(f))V.buyFilter='all';
-  const fs=V.buyFilter;
-  const chips=[`<button class="chip${fs==='all'?' on':''}" data-act="bf" data-v="all">Все</button>`].concat(S.stores.filter(st=>has.has(st.id)||fs===st.id).map(st=>`<button class="chip${fs===st.id?' on':''}" data-act="bf" data-v="${st.id}">${esc(st.n)}</button>`),has.has('none')?[`<button class="chip${fs==='none'?' on':''}" data-act="bf" data-v="none">Без магазина</button>`]:[]);
-  let h=`<div class="add"><input id="newBuy" class="inp" placeholder="${storeOf(fs)?'Что купить в '+esc(storeOf(fs).n)+'?':'Что нужно купить?'}" maxlength="120" autocomplete="off"><button class="btn pri" data-act="addBuy">+</button></div>`;
-  if(chips.length>1)h+=`<div class="chips" style="margin-bottom:12px">${chips.join('')}</div>`;
+  if(V.buyFilter!=='all'&&V.buyFilter!=='none'&&!storeOf(V.buyFilter))V.buyFilter='all';
+  const fs=V.buyFilter,cn=id=>open.filter(x=>id==='none'?!(x.store&&storeOf(x.store)):x.store===id).length;
+  const fc=(v,l,n)=>`<button class="fchip${fs===v?' on':''}" data-act="bf" data-v="${v}">${l}${n?`<b>${n}</b>`:''}</button>`;
+  const chips=[fc('all','Все',open.length)].concat(S.stores.filter(st=>has.has(st.id)||fs===st.id).map(st=>fc(st.id,esc(st.n),cn(st.id))),has.has('none')&&has.size>1?[fc('none','Без магазина',cn('none'))]:[]);
+  let h=`<div class="addbar"><input id="newBuy" placeholder="${storeOf(fs)?'Добавить в '+esc(storeOf(fs).n):'Что нужно купить?'}" maxlength="120" autocomplete="off"><button data-act="addBuy" aria-label="Добавить">+</button></div>`;
+  if(chips.length>2||(chips.length>1&&fs!=='all'))h+=`<div class="fchips">${chips.join('')}</div>`;
+  if(B.length)h+=`<div class="bprog"><span><b>${dn.length}</b> из ${B.length} куплено</span><div class="pbar"><i style="width:${Math.round(dn.length/B.length*100)}%"></i></div></div>`;
   const vis=x=>fs==='all'||(fs==='none'?!(x.store&&storeOf(x.store)):x.store===fs);
   const lo=open.filter(vis);
-  if(!lo.length&&!dn.length)return h+`<div class="empty">${open.length?'В этом магазине пока ничего':'Список пуст.<br>Записывай, что нужно купить.'}</div>`;
+  if(!B.length)return h+`<div class="empty bempty"><div style="font-size:42px;line-height:1">🛒</div><div style="margin-top:10px;font-weight:600;color:var(--tx)">Список пуст</div>Записывай всё, что нужно купить, и привязывай к магазину, тогда в магазине будет виден только его список.</div>`;
   const groups=[];
   if(fs==='all'){const none=lo.filter(x=>!(x.store&&storeOf(x.store)));if(none.length)groups.push({n:S.stores.some(st=>lo.some(x=>x.store===st.id))?'Без магазина':null,st:null,l:none});S.stores.forEach(st=>{const l=lo.filter(x=>x.store===st.id);if(l.length)groups.push({n:st.n,st,l})})}
   else if(lo.length)groups.push({n:null,st:null,l:lo});
-  h+=groups.map(g=>`${g.n?`<div class="dg" style="align-items:center"><span style="display:flex;align-items:center;gap:8px">${g.st?stile(g.st,true):''}${esc(g.n)}</span><span>${g.l.length}</span></div>`:''}<div class="card" style="padding:4px 16px">${g.l.map(buyItem).join('')}</div>`).join('');
+  if(!lo.length)h+=`<div class="empty" style="padding:26px 10px">${open.length?'В этом магазине всё куплено 🎉':'Всё куплено 🎉'}</div>`;
+  h+=groups.map(g=>`<div class="card bgrp">${g.n?`<div class="bgh">${g.st?stile(g.st,true):'<span class="stile sm" style="background:var(--cell);color:var(--mu)">·</span>'}<b>${esc(g.n)}</b><span>${g.l.length}</span></div>`:''}${g.l.map(buyItem).join('')}</div>`).join('');
   const dv=dn.filter(vis);
   if(dv.length){h+=`<button class="mini" data-act="togBuy">В корзине · ${dv.length} ${V.buyDone?'▴':'▾'}</button>`;if(V.buyDone)h+=`<div class="card" style="padding:4px 16px">${dv.map(buyItem).join('')}</div><button class="mini" data-act="clearBuy">Очистить купленное</button>`}
   return h;
@@ -553,8 +575,7 @@ function taskView(){
   const cnt=b=>b==='all'?openAll.filter(t=>t.type==='day'&&t.date<=t1).length:b==='today'?openAll.filter(t=>t.type==='day'&&t.date<=t0).length:b==='tomorrow'?openAll.filter(t=>t.type==='day'&&t.date===t1).length:openAll.filter(t=>t.type===b).length;
   const tabs=[['today','Сегодня'],['tomorrow','Завтра'],['short','Скоро'],['long','Долго']];
   const ph={today:'Что сделать сегодня?',tomorrow:'План на завтра',short:'Краткосрочная задача',long:'Долгосрочная цель',all:'Новая задача (на сегодня)'}[tab];
-  let h=`<div class="seg">${tabs.map(([k,l])=>`<button class="${tab===k?'on':''}" data-act="tt" data-v="${k}">${l}${cnt(k)?`<b>${cnt(k)}</b>`:''}</button>`).join('')}</div>
-  <div class="add"><input id="newTask" class="inp" placeholder="${ph}" maxlength="200" autocomplete="off"><button class="btn pri" data-act="addTask">+</button></div>`;
+  let h=`<div class="addbar"><input id="newTask" placeholder="${ph}" maxlength="200" autocomplete="off"><button data-act="addTask" aria-label="Добавить">+</button></div><div class="fchips">${tabs.map(([k,l])=>`<button class="fchip${tab===k?' on':''}" data-act="tt" data-v="${k}">${l}${cnt(k)?`<b>${cnt(k)}</b>`:''}</button>`).join('')}</div>`;
   if(tab==='all'||tab==='today')h+=overdueBtn();
   if(tab==='all'){
     const gs=taskGroups().filter(g=>g.list.length);
@@ -1241,7 +1262,7 @@ document.addEventListener('touchend',e=>{if(sx==null)return;const t=e.changedTou
 ACT.nav=t=>{V.tab=t.dataset.v;V.habitId=null;render();scrollTo(0,0)};
 ACT.pick=t=>{if(t.dataset.lock)return;const g=t.dataset.g;document.querySelectorAll(`.sh [data-g="${g}"]`).forEach(x=>x.classList.toggle('on',x===t));if(g==='type')syncHabit();if(g==='ws')syncWatch();hap()};
 /* tasks */
-ACT.tt=t=>{V.taskTab=t.dataset.v;render()};
+ACT.tt=t=>{V.taskTab=V.taskTab===t.dataset.v?'all':t.dataset.v;render()};
 ACT.addTask=addTask;
 ACT.addBuy=()=>{const el=$('#newBuy');const title=el.value.trim();if(!title)return;const f=V.buyFilter;S.buy.push({id:uid(),title,done:false,store:storeOf(f)?f:null,created:Date.now()});save();hap();render();const n=$('#newBuy');if(n)n.focus()};
 ACT.tglBuy=t=>{const k=S.buy.find(x=>x.id===t.dataset.id);if(!k)return;k.done=!k.done;k.doneAt=k.done?today():null;hap();save();render()};
@@ -1336,7 +1357,7 @@ ACT.dec=t=>{const h=S.habits.find(x=>x.id===t.dataset.id);const n=Math.max(0,(+v
 CHG.setnum=t=>{const h=S.habits.find(x=>x.id===t.dataset.id);const n=numVal(t.value);setVal(h,V.habitDate,n==null||n<=0?null:n);render()};
 ACT.oh=t=>{V.habitId=t.dataset.id;render();scrollTo(0,0)};
 ACT.back=()=>{V.habitId=null;render();scrollTo(0,0)};
-ACT.sec=t=>{V.sec=t.dataset.v;render()};
+ACT.sec=t=>{V.sec=t.dataset.v;if(V.sec==='tasks')V.taskTab='all';render();scrollTo(0,0)};
 ACT.newHabit=()=>habitSheet(null);
 ACT.eh=t=>habitSheet(t.dataset.id);
 ACT.starter=()=>{PRESETS.forEach(p=>S.habits.push({id:uid(),created:today(),goal:1,unit:'',target:'23:30',limit:'before',...p}));save();render()};
@@ -1548,7 +1569,7 @@ let pollN=0,lastAct=Date.now();
     poll();
   },Date.now()-lastAct<90000?2000:7000);
 })();
-const VERSION='2026-12-15.3';
+const VERSION='2026-12-15.4';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
