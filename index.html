@@ -17,6 +17,7 @@ body.kb{padding-bottom:45vh}
 #app{max-width:560px;margin:0 auto;padding:0 16px}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
 input,textarea,select{font:inherit;font-size:16px;color:var(--tx)}
+.ht{display:flex;align-items:center;margin-bottom:2px}.ht button{font-size:22px;font-weight:700;letter-spacing:-.02em;color:var(--mu);padding:2px 13px;line-height:1.15;border-left:1px solid color-mix(in srgb,var(--tx) 22%,transparent)}.ht button:first-child{padding-left:0;border-left:0}.ht button.on{color:var(--tx)}
 h1{font-size:26px;margin:0;letter-spacing:-.02em}
 h2{font-size:20px;margin:4px 0 14px}
 h3{font-size:13px;margin:0 0 12px;color:var(--mu);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
@@ -304,7 +305,7 @@ function valid(o){const ok=o&&o.v===1&&Array.isArray(o.tasks)&&Array.isArray(o.h
 function load(){try{const r=JSON.parse(localStorage.getItem(KEY));if(valid(r))return r}catch(e){}return fresh()}
 let S=load();
 function save(){S.ts=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}cloudSoon()}
-const V={tab:'home',homeView:0,xc:{},taskTab:'all',sec:'tasks',buyFilter:'all',buyDone:false,watchTab:'plan',watchKind:'all',lastKind:'film',habitDate:today(),habitId:null,month:today().slice(0,7),showDone:false};
+const V={tab:'home',homeView:0,xc:{},taskTab:'today',sec:'tasks',buyFilter:'all',buyDone:false,watchTab:'plan',watchKind:'all',lastKind:'film',habitDate:today(),habitId:null,month:today().slice(0,7),showDone:false};
 
 /* ---------- Telegram CloudStorage backup ---------- */
 const cs=()=>(tg&&tg.isVersionAtLeast&&tg.isVersionAtLeast('6.9')&&tg.CloudStorage)||null;
@@ -515,8 +516,7 @@ function taskGroups(){
 }
 const overdueN=()=>{const t0=today();return S.tasks.filter(t=>!t.done&&t.type==='day'&&t.date<t0).length};
 const overdueBtn=()=>{const n=overdueN();return n?`<button class="mini" data-act="rollOver">↷ Перенести просроченные на сегодня (${n})</button>`:''};
-const secBar=()=>{const wn=S.watch.filter(x=>x.status==='plan').length,bn=(S.buy||[]).filter(x=>!x.done).length,tn=S.tasks.filter(t=>!t.done&&t.type==='day'&&t.date<=addDays(today(),1)).length;
-  return `<div class="seg sec">${[['tasks','Задачи',tn],['buy','Купить',bn],['watch','Посмотреть',wn]].map(([k,l,n])=>`<button class="${V.sec===k?'on':''}" data-act="sec" data-v="${k}">${l}${n?`<b>${n}</b>`:''}</button>`).join('')}</div>`};
+const secHead=()=>`<div class="hd"><div><div class="ht">${[['tasks','Задачи'],['buy','Купить'],['watch','Посмотреть']].map(([k,l])=>`<button class="${V.sec===k?'on':''}" data-act="sec" data-v="${k}">${l}</button>`).join('')}</div><div class="sub">${dfull(today())}</div></div></div>`;
 /* ---------- список покупок ---------- */
 function buyItem(x){const st=storeOf(x.store);return `<div class="task${x.done?' dn':''}"><button class="cb${x.done?' on':''}" data-act="tglBuy" data-id="${x.id}">${x.done?'✓':''}</button><div class="tt" data-act="ebuy" data-id="${x.id}">${esc(x.title)}${x.qty?`<small style="color:var(--mu)">${esc(x.qty)}</small>`:''}</div></div>`}
 function buyView(){
@@ -525,7 +525,7 @@ function buyView(){
   if(f!=='all'&&f!=='none'&&!storeOf(f))V.buyFilter='all';
   const fs=V.buyFilter;
   const chips=[`<button class="chip${fs==='all'?' on':''}" data-act="bf" data-v="all">Все</button>`].concat(S.stores.filter(st=>has.has(st.id)||fs===st.id).map(st=>`<button class="chip${fs===st.id?' on':''}" data-act="bf" data-v="${st.id}">${esc(st.n)}</button>`),has.has('none')?[`<button class="chip${fs==='none'?' on':''}" data-act="bf" data-v="none">Без магазина</button>`]:[]);
-  let h=secBar()+`<div class="add"><input id="newBuy" class="inp" placeholder="${storeOf(fs)?'Что купить в '+esc(storeOf(fs).n)+'?':'Что нужно купить?'}" maxlength="120" autocomplete="off"><button class="btn pri" data-act="addBuy">+</button></div>`;
+  let h=`<div class="add"><input id="newBuy" class="inp" placeholder="${storeOf(fs)?'Что купить в '+esc(storeOf(fs).n)+'?':'Что нужно купить?'}" maxlength="120" autocomplete="off"><button class="btn pri" data-act="addBuy">+</button></div>`;
   if(chips.length>1)h+=`<div class="chips" style="margin-bottom:12px">${chips.join('')}</div>`;
   const vis=x=>fs==='all'||(fs==='none'?!(x.store&&storeOf(x.store)):x.store===fs);
   const lo=open.filter(vis);
@@ -547,13 +547,13 @@ function buySheet(id){
 }
 function taskView(){
   if(V.sec==='buy')return buyView();
-  if(V.sec==='watch')return secBar()+watchView();
+  if(V.sec==='watch')return watchView();
   const t0=today(),t1=addDays(t0,1),tab=V.taskTab;
   const openAll=S.tasks.filter(t=>!t.done);
   const cnt=b=>b==='all'?openAll.filter(t=>t.type==='day'&&t.date<=t1).length:b==='today'?openAll.filter(t=>t.type==='day'&&t.date<=t0).length:b==='tomorrow'?openAll.filter(t=>t.type==='day'&&t.date===t1).length:openAll.filter(t=>t.type===b).length;
-  const tabs=[['all','Все'],['today','Сегодня'],['tomorrow','Завтра'],['short','Скоро'],['long','Долго']];
+  const tabs=[['today','Сегодня'],['tomorrow','Завтра'],['short','Скоро'],['long','Долго']];
   const ph={today:'Что сделать сегодня?',tomorrow:'План на завтра',short:'Краткосрочная задача',long:'Долгосрочная цель',all:'Новая задача (на сегодня)'}[tab];
-  let h=secBar()+`<div class="seg">${tabs.map(([k,l])=>`<button class="${tab===k?'on':''}" data-act="tt" data-v="${k}">${l}${cnt(k)?`<b>${cnt(k)}</b>`:''}</button>`).join('')}</div>
+  let h=`<div class="seg">${tabs.map(([k,l])=>`<button class="${tab===k?'on':''}" data-act="tt" data-v="${k}">${l}${cnt(k)?`<b>${cnt(k)}</b>`:''}</button>`).join('')}</div>
   <div class="add"><input id="newTask" class="inp" placeholder="${ph}" maxlength="200" autocomplete="off"><button class="btn pri" data-act="addTask">+</button></div>`;
   if(tab==='all'||tab==='today')h+=overdueBtn();
   if(tab==='all'){
@@ -1101,7 +1101,7 @@ function hTitle(t,s){return `<div class="hd"><div><h1>${t}</h1><div class="sub">
 function render(){
   let hd='',mn='';
   if(V.tab==='home'){hd=hTitle('Главная',dfull(today()));mn=homeCard()+homeTasks()}
-  else if(V.tab==='tasks'){hd=hTitle('Задачи',dfull(today()));mn=taskView()}
+  else if(V.tab==='tasks'){hd=secHead();mn=taskView()}
   else if(V.tab==='habits'){
     const h=V.habitId&&S.habits.find(x=>x.id===V.habitId);
     if(h){hd=`<div class="hd"><button class="ib" data-act="back">‹</button><div class="hdt">${esc(h.emoji)} ${esc(h.name)}</div><button class="ib" data-act="eh" data-id="${h.id}">⋯</button></div>`;mn=habitDetail(h)}
@@ -1548,7 +1548,7 @@ let pollN=0,lastAct=Date.now();
     poll();
   },Date.now()-lastAct<90000?2000:7000);
 })();
-const VERSION='2026-12-15.2';
+const VERSION='2026-12-15.3';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
