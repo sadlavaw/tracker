@@ -36,7 +36,12 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--tx)}
 .bgh span:last-child{color:var(--mu);font-size:13px;font-weight:600}
 .qty{flex:none;font-size:12.5px;color:var(--mu);background:var(--cell);padding:3px 10px;border-radius:999px;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bempty{padding:48px 24px;line-height:1.5;font-size:14px}
-.ht{display:flex;align-items:center;margin-bottom:2px}.ht button{font-size:22px;font-weight:700;letter-spacing:-.02em;color:var(--mu);padding:2px 13px;line-height:1.15;border-left:1px solid color-mix(in srgb,var(--tx) 22%,transparent)}.ht button:first-child{padding-left:0;border-left:0}.ht button.on{color:var(--tx)}
+.ht{display:flex;align-items:center;justify-content:center;margin:4px 0 0}
+.ht button{position:relative;font-size:clamp(17px,5vw,21px);font-weight:700;letter-spacing:-.02em;color:var(--mu);padding:2px clamp(11px,4vw,20px) 9px;line-height:1.15;white-space:nowrap;transition:color .15s}
+.ht button+button::before{content:"";position:absolute;left:0;top:5px;bottom:14px;width:1px;background:color-mix(in srgb,var(--tx) 18%,transparent)}
+.ht button.on{color:var(--tx)}
+.ht button.on::after{content:"";position:absolute;left:50%;bottom:0;width:22px;height:3px;margin-left:-11px;border-radius:3px;background:var(--ac)}
+.ht+.sub{text-align:center;margin-top:8px}
 h1{font-size:26px;margin:0;letter-spacing:-.02em}
 h2{font-size:20px;margin:4px 0 14px}
 h3{font-size:13px;margin:0 0 12px;color:var(--mu);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
@@ -535,7 +540,7 @@ function taskGroups(){
 }
 const overdueN=()=>{const t0=today();return S.tasks.filter(t=>!t.done&&t.type==='day'&&t.date<t0).length};
 const overdueBtn=()=>{const n=overdueN();return n?`<button class="mini" data-act="rollOver">↷ Перенести просроченные на сегодня (${n})</button>`:''};
-const secHead=()=>`<div class="hd"><div><div class="ht">${[['tasks','Задачи'],['buy','Купить'],['watch','Посмотреть']].map(([k,l])=>`<button class="${V.sec===k?'on':''}" data-act="sec" data-v="${k}">${l}</button>`).join('')}</div><div class="sub">${V.sec==='buy'?(()=>{const n=(S.buy||[]).filter(x=>!x.done).length;return n?`осталось купить: ${n}`:'список покупок'})():V.sec==='watch'?(()=>{const n=S.watch.filter(x=>x.status==='plan').length;return n?`в планах: ${n}`:'фильмы, сериалы, книги, игры'})():dfull(today())}</div></div></div>`;
+const secHead=()=>`<div class="hd" style="justify-content:center;padding-bottom:18px"><div style="flex:1;min-width:0"><div class="ht">${[['tasks','Задачи'],['buy','Купить'],['watch','Посмотреть']].map(([k,l])=>`<button class="${V.sec===k?'on':''}" data-act="sec" data-v="${k}">${l}</button>`).join('')}</div><div class="sub">${V.sec==='buy'?(()=>{const n=(S.buy||[]).filter(x=>!x.done).length;return n?`осталось купить: ${n}`:'список покупок'})():V.sec==='watch'?(()=>{const n=S.watch.filter(x=>x.status==='plan').length;return n?`в планах: ${n}`:'фильмы, сериалы, книги, игры'})():dfull(today())}</div></div></div>`;
 /* ---------- список покупок ---------- */
 function buyItem(x){return `<div class="task${x.done?' dn':''}"><button class="cb${x.done?' on':''}" data-act="tglBuy" data-id="${x.id}">${x.done?'✓':''}</button><div class="tt" data-act="ebuy" data-id="${x.id}">${esc(x.title)}</div>${x.qty?`<span class="qty" data-act="ebuy" data-id="${x.id}">${esc(x.qty)}</span>`:''}</div>`}
 function buyView(){
@@ -1569,7 +1574,7 @@ let pollN=0,lastAct=Date.now();
     poll();
   },Date.now()-lastAct<90000?2000:7000);
 })();
-const VERSION='2026-12-15.4';
+const VERSION='2026-12-15.5';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
