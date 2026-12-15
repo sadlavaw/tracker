@@ -36,6 +36,13 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--tx)}
 .bgh span:last-child{color:var(--mu);font-size:13px;font-weight:600}
 .qty{flex:none;font-size:12.5px;color:var(--mu);background:var(--cell);padding:3px 10px;border-radius:999px;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bempty{padding:48px 24px;line-height:1.5;font-size:14px}
+.rcp{padding:2px 16px 4px}
+.chkh{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 0;border-bottom:1px solid var(--ln)}
+.rcp.col .chkh{border-bottom:0}
+.chkh b{font-weight:600}
+.chkt{display:flex;flex-direction:column;align-items:flex-end;flex:none}.chkt b{font-size:16px}
+.chkt .chev{color:var(--mu);font-size:11px;margin-top:2px}
+.rcp .ex{padding-left:44px}
 .ftool{display:flex;gap:8px;margin:20px 0 10px}
 .fsearch{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:var(--card);border-radius:14px;padding:0 12px;box-shadow:var(--sh)}
 .fsearch input{flex:1;min-width:0;border:0;background:transparent;outline:none;font:inherit;color:var(--tx);padding:12px 0;-webkit-appearance:none;appearance:none}
@@ -340,7 +347,7 @@ function valid(o){const ok=o&&o.v===1&&Array.isArray(o.tasks)&&Array.isArray(o.h
 function load(){try{const r=JSON.parse(localStorage.getItem(KEY));if(valid(r))return r}catch(e){}return fresh()}
 let S=load();
 function save(){S.ts=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}cloudSoon()}
-const V={tab:'home',homeView:0,xc:{},taskTab:'all',f:{q:'',type:'all',acc:[],store:[],cat:[],ev:[],min:0,max:0,all:false,sort:'new'},sec:'tasks',buyFilter:'all',buyDone:false,watchTab:'plan',watchKind:'all',lastKind:'film',habitDate:today(),habitId:null,month:today().slice(0,7),showDone:false};
+const V={tab:'home',homeView:0,xc:{},taskTab:'all',chk:{},f:{q:'',type:'all',acc:[],store:[],cat:[],ev:[],min:0,max:0,all:false,sort:'new'},sec:'tasks',buyFilter:'all',buyDone:false,watchTab:'plan',watchKind:'all',lastKind:'film',habitDate:today(),habitId:null,month:today().slice(0,7),showDone:false};
 
 /* ---------- Telegram CloudStorage backup ---------- */
 const cs=()=>(tg&&tg.isVersionAtLeast&&tg.isVersionAtLeast('6.9')&&tg.CloudStorage)||null;
@@ -994,6 +1001,21 @@ const opRow=(o,flat)=>{
   const b1=o.t==='in'?LM[o.id+'@'+o.acc]:LM[o.id+'@f@'+o.acc],b2=o.t==='tr'?LM[o.id+'@t@'+o.to]:null;
   const bl=o.nb?'баланс не менялся':[b1!=null&&(o.t==='in'?'остаток ':'остаток ')+money(b1),b2!=null&&(wname(o.to).trim()+': '+money(b2))].filter(Boolean).join(' · ');
   return `<button class="ex" data-act="eop" data-id="${o.id}">${opTile(o)}<div class="grow" style="flex:1;min-width:0"><div class="nm">${esc(o.note||(o.t==='in'?'Доход':'Перевод'))}</div><div class="sub">${sub.map(esc).join(' · ')}</div>${bl?`<div class="sub bal">${esc(bl)}</div>`:''}</div><span class="amtc"><b style="${o.t==='in'?'color:#2f9e44':''}">${o.t==='in'?'+':''}${money(o.amt)}</b></span></button>`};
+const plur=(n,a,b,c)=>{const m=n%10,h=n%100;return n+' '+(m===1&&h!==11?a:m>=2&&m<=4&&(h<10||h>=20)?b:c)};
+/* чеки: траты в одном магазине за день (и с одного кошелька) собираются в одну карточку */
+function dayCards(l,row){
+  const key=it=>it.k==='e'&&it.x.store&&storeOf(it.x.store)?it.d+'|'+it.x.store+'|'+(it.x.acc||''):null;
+  const cnt={};l.forEach(it=>{const k=key(it);if(k)cnt[k]=(cnt[k]||0)+1});
+  const out=[];let plain=[];const flush=()=>{if(plain.length)out.push(`<div class="card" style="padding:4px 16px">${plain.join('')}</div>`);plain=[]};const done=new Set();
+  l.forEach(it=>{const k=key(it);
+    if(!k||cnt[k]<2){plain.push(row(it));return}
+    if(done.has(k))return;done.add(k);flush();
+    const gl=l.filter(x=>key(x)===k),st=storeOf(it.x.store),tot=gl.reduce((a,x)=>a+x.x.amount,0),mine=sumE(gl.map(x=>x.x)),col=!!V.chk[k];
+    const last=gl.reduce((a,x)=>(x.t-a.t)||(x.i-a.i)>0?x:a,gl[0]).x,w=walletOf(last.acc),b=w&&!last.nb?LM[last.id+'@'+last.acc]:null;
+    out.push(`<div class="card rcp${col?' col':''}"><button class="chkh" data-act="chk" data-k="${esc(k)}">${stile(st,true)}<div class="grow" style="flex:1;min-width:0"><b>${esc(st.n)}</b><div class="sub">${plur(gl.length,'позиция','позиции','позиций')}${w&&b!=null?' · '+esc(w.e||w.n)+' остаток '+money(b):w?' · '+esc((w.e||'')+' '+w.n):''}</div></div><div class="chkt"><b>${money(Math.round(tot*100)/100)}</b>${Math.abs(mine-tot)>.004?`<small class="spm">твоя доля ${money(Math.round(mine*100)/100)}</small>`:''}<span class="chev">${col?'▾ развернуть':'▴ свернуть'}</span></div></button>${col?'':gl.map(x=>expRow(x.x,false,true)).join('')}</div>`);
+  });
+  flush();return out.join('');
+}
 function expListHtml(){
   LM=ledgerMap();
   const F=V.f,items=fItems(),flat=F.sort==='big'||F.sort==='small';
@@ -1004,7 +1026,7 @@ function expListHtml(){
   const row=it=>it.k==='e'?expRow(it.x,flat):opRow(it.x,flat);
   if(flat)return h+`<div class="card" style="padding:4px 16px">${items.map(row).join('')}</div>`;
   const days=[];items.forEach(it=>{let g=days[days.length-1];if(!g||g.d!==it.d){g={d:it.d,l:[]};days.push(g)}g.l.push(it)});
-  return h+days.map(g=>{const t=sumE(g.l.filter(x=>x.k==='e').map(x=>x.x));return `<div class="dg"><span>${dfull(g.d)}</span><span>${t?money(Math.round(t*100)/100):''}</span></div><div class="card" style="padding:4px 16px">${g.l.map(row).join('')}</div>`}).join('');
+  return h+days.map(g=>{const t=sumE(g.l.filter(x=>x.k==='e').map(x=>x.x));return `<div class="dg"><span>${dfull(g.d)}</span><span>${t?money(Math.round(t*100)/100):''}</span></div>${dayCards(g.l,row)}`}).join('');
 }
 function expView(){
   const m=V.month,list=monthExp(m),tot=sumE(list),nd=daysIn(m),cm=today().slice(0,7),isCur=m===cm;
@@ -1068,10 +1090,10 @@ const monoOf=n=>{const w=String(n).trim().split(/\s+/).filter(Boolean);return (w
 const safeLogo=l=>typeof l==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(l)?l:null;
 const stile=(st,sm)=>{if(!st)return '';const lg=safeLogo(st.logo);return `<span class="stile${sm?' sm':''}"${lg?'':` style="background:hsl(${hueOf(st.n)} 30% 46%)"`}>${lg?`<img src="${lg}" alt="">`:esc(monoOf(st.n))}</span>`};
 const qtyStr=e=>e.qty?fmtN(e.qty)+(e.unit?' '+e.unit:''):'';
-const etile=e=>{const st=storeOf(e.store);if(st)return stile(st,true);const c=catOf(e.cat);return `<div class="dot crow" style="width:34px;height:34px;border-radius:11px;background:color-mix(in srgb,${c.c} 18%,transparent);display:flex;align-items:center;justify-content:center;flex:none">${esc(c.e)}</div>`};
-const expRow=(e,flat)=>{const c=catOf(e.cat),st=storeOf(e.store);const sub=[flat&&dfull(e.date),c.n,st&&st.n,qtyStr(e),e.sp&&e.sp.by!=='me'&&e.sp.w&&e.sp.w.length?'платил '+pname(e.sp.by):'',evOf(e.ev)?evOf(e.ev).e+' '+evOf(e.ev).n:''].filter(Boolean).map(esc).join(' · ');
-  const w=walletOf(e.acc),b=w&&!e.nb&&LM[e.id+'@'+e.acc];
-  return `<button class="ex" data-act="eexp" data-id="${e.id}">${etile(e)}<div class="grow" style="flex:1;min-width:0"><div class="nm">${esc(e.note||c.n)}</div><div class="sub">${sub}</div>${w&&e.nb?`<div class="sub bal">${esc((w.e||'')+' '+w.n)} · баланс не менялся</div>`:b!=null&&b!==false?`<div class="sub bal">${esc((w.e||'')+' '+w.n)} · остаток ${money(b)}</div>`:''}</div><span class="amtc">${spAmt(e)}${spShare(e)}</span></button>`};
+const etile=(e,cat)=>{const st=storeOf(e.store);if(st&&!cat)return stile(st,true);const c=catOf(e.cat);return `<div class="dot crow" style="width:34px;height:34px;border-radius:11px;background:color-mix(in srgb,${c.c} 18%,transparent);display:flex;align-items:center;justify-content:center;flex:none">${esc(c.e)}</div>`};
+const expRow=(e,flat,inGrp)=>{const c=catOf(e.cat),st=storeOf(e.store);const sub=[flat&&dfull(e.date),c.n,!inGrp&&st&&st.n,qtyStr(e),e.sp&&e.sp.by!=='me'&&e.sp.w&&e.sp.w.length?'платил '+pname(e.sp.by):'',evOf(e.ev)?evOf(e.ev).e+' '+evOf(e.ev).n:''].filter(Boolean).map(esc).join(' · ');
+  const w=inGrp?null:walletOf(e.acc),b=w&&!e.nb&&LM[e.id+'@'+e.acc];
+  return `<button class="ex" data-act="eexp" data-id="${e.id}">${etile(e,inGrp)}<div class="grow" style="flex:1;min-width:0"><div class="nm">${esc(e.note||c.n)}</div><div class="sub">${sub}</div>${w&&e.nb?`<div class="sub bal">${esc((w.e||'')+' '+w.n)} · баланс не менялся</div>`:b!=null&&b!==false?`<div class="sub bal">${esc((w.e||'')+' '+w.n)} · остаток ${money(b)}</div>`:''}</div><span class="amtc">${spAmt(e)}${spShare(e)}</span></button>`};
 
 /* calculator: safe expression parser (no eval) */
 function calc(str){
@@ -1519,6 +1541,7 @@ ACT.saveOp=t=>{
   V.month=o.date.slice(0,7);save();closeSheet();hap();render()};
 ACT.delOp=t=>ask('Удалить операцию? Остатки кошельков пересчитаются.',()=>{S.ops=S.ops.filter(x=>x.id!==t.dataset.id);save();closeSheet();render()});
 ACT.fopen=()=>filterSheet();
+ACT.chk=t=>{const k=t.dataset.k;V.chk[k]=!V.chk[k];const x=$('#xlist');if(x)x.innerHTML=expListHtml()};
 ACT.fsort=()=>sheet(`<div class="shh"><h2>Сортировка</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb"><div class="chips" style="flex-direction:column">${Object.entries(SORTN).map(([k,l])=>`<button type="button" class="chip${V.f.sort===k?' on':''}" data-act="fsortset" data-v="${k}" style="text-align:left;padding:13px 14px">${l}</button>`).join('')}</div></div>`,null,'sh2');
 ACT.fsortset=t=>{V.f.sort=t.dataset.v;closeSheet();render()};
 ACT.fapply=()=>{
@@ -1703,7 +1726,7 @@ let pollN=0,lastAct=Date.now();
     poll();
   },Date.now()-lastAct<90000?2000:7000);
 })();
-const VERSION='2026-12-16.2';
+const VERSION='2026-12-16.3';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
