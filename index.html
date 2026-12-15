@@ -30,6 +30,7 @@ h3{font-size:13px;margin:0 0 12px;color:var(--mu);font-weight:600;text-transform
 .seg{display:flex;background:var(--cell);border-radius:12px;padding:3px;margin-bottom:12px}
 .seg button{flex:1;padding:8px 1px;border-radius:9px;font-size:12.5px;white-space:nowrap;color:var(--mu);font-weight:500}
 .seg button.on{background:var(--card);color:var(--tx);box-shadow:var(--sh)}
+.seg.sec button{font-size:14px;padding:10px 1px;font-weight:600}
 .seg b{font-weight:600;color:var(--ac);margin-left:3px;font-size:12px}
 .add{display:flex;gap:8px;margin-bottom:12px}
 .inp{width:100%;border:1.5px solid var(--ln);background:var(--card);border-radius:12px;padding:11px 13px;outline:none}
@@ -298,12 +299,12 @@ const defCats=()=>[
  {id:'study',n:'Учёба',e:'📚',c:'#0ca678'},{id:'other',n:'Другое',e:'🧾',c:'#868e96'}];
 const defStores=()=>[['lidl','Lidl'],['aldi','Aldi'],['dm','DM'],['rossmann','Rossmann'],['rewe','Rewe'],['mixmarkt','Mix Markt'],['netto','Netto'],['penny','Penny'],['kaufland','Kaufland'],['mediamarkt','MediaMarkt'],['kik','KiK'],['tedi','TEDi']].map(([id,n])=>({id,n}));
 const defWallets=()=>[{id:'card',n:'Карта',e:'💳',base:0},{id:'cash',n:'Наличные',e:'💶',base:0}];
-const fresh=()=>({v:1,wallets:defWallets(),people:[],settle:[],events:[],tasks:[],habits:[],logs:{},expenses:[],cats:defCats(),watch:[],stores:defStores(),set:{cur:'€',budget:0},ts:0});
-function valid(o){const ok=o&&o.v===1&&Array.isArray(o.tasks)&&Array.isArray(o.habits)&&o.logs&&Array.isArray(o.expenses)&&Array.isArray(o.cats)&&o.set;if(ok&&!Array.isArray(o.watch))o.watch=[];if(ok&&!Array.isArray(o.stores))o.stores=defStores();if(ok&&!Array.isArray(o.wallets))o.wallets=defWallets();if(ok&&!Array.isArray(o.people))o.people=[];if(ok&&!Array.isArray(o.settle))o.settle=[];if(ok&&!Array.isArray(o.events))o.events=[];return ok}
+const fresh=()=>({v:1,wallets:defWallets(),people:[],settle:[],events:[],buy:[],tasks:[],habits:[],logs:{},expenses:[],cats:defCats(),watch:[],stores:defStores(),set:{cur:'€',budget:0},ts:0});
+function valid(o){const ok=o&&o.v===1&&Array.isArray(o.tasks)&&Array.isArray(o.habits)&&o.logs&&Array.isArray(o.expenses)&&Array.isArray(o.cats)&&o.set;if(ok&&!Array.isArray(o.watch))o.watch=[];if(ok&&!Array.isArray(o.stores))o.stores=defStores();if(ok&&!Array.isArray(o.wallets))o.wallets=defWallets();if(ok&&!Array.isArray(o.people))o.people=[];if(ok&&!Array.isArray(o.settle))o.settle=[];if(ok&&!Array.isArray(o.events))o.events=[];if(ok&&!Array.isArray(o.buy))o.buy=[];return ok}
 function load(){try{const r=JSON.parse(localStorage.getItem(KEY));if(valid(r))return r}catch(e){}return fresh()}
 let S=load();
 function save(){S.ts=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}cloudSoon()}
-const V={tab:'home',homeView:0,xc:{},taskTab:'all',watchTab:'plan',watchKind:'all',lastKind:'film',habitDate:today(),habitId:null,month:today().slice(0,7),showDone:false};
+const V={tab:'home',homeView:0,xc:{},taskTab:'all',sec:'tasks',buyFilter:'all',buyDone:false,watchTab:'plan',watchKind:'all',lastKind:'film',habitDate:today(),habitId:null,month:today().slice(0,7),showDone:false};
 
 /* ---------- Telegram CloudStorage backup ---------- */
 const cs=()=>(tg&&tg.isVersionAtLeast&&tg.isVersionAtLeast('6.9')&&tg.CloudStorage)||null;
@@ -355,7 +356,7 @@ function mergeState(a,b){
   addMissing(out.tasks,lo.tasks);addMissing(out.expenses,lo.expenses);addMissing(out.cats,lo.cats);if(!Array.isArray(out.watch))out.watch=[];addMissing(out.watch,lo.watch||[]);
   if(!Array.isArray(out.stores))out.stores=defStores();addMissing(out.stores,lo.stores||[]);(lo.stores||[]).forEach(ls=>{const os=out.stores.find(x=>x.id===ls.id);if(os&&!os.logo&&ls.logo)os.logo=ls.logo});
   if(!Array.isArray(out.wallets))out.wallets=defWallets();addMissing(out.wallets,lo.wallets||[]);
-  if(!Array.isArray(out.people))out.people=[];addMissing(out.people,lo.people||[]);if(!Array.isArray(out.settle))out.settle=[];addMissing(out.settle,lo.settle||[]);if(!Array.isArray(out.events))out.events=[];addMissing(out.events,lo.events||[]);
+  if(!Array.isArray(out.people))out.people=[];addMissing(out.people,lo.people||[]);if(!Array.isArray(out.settle))out.settle=[];addMissing(out.settle,lo.settle||[]);if(!Array.isArray(out.events))out.events=[];addMissing(out.events,lo.events||[]);if(!Array.isArray(out.buy))out.buy=[];addMissing(out.buy,lo.buy||[]);
   const key=h=>h.type+'|'+String(h.name).trim().toLowerCase();
   const map={};
   lo.habits.forEach(h=>{
@@ -514,14 +515,45 @@ function taskGroups(){
 }
 const overdueN=()=>{const t0=today();return S.tasks.filter(t=>!t.done&&t.type==='day'&&t.date<t0).length};
 const overdueBtn=()=>{const n=overdueN();return n?`<button class="mini" data-act="rollOver">↷ Перенести просроченные на сегодня (${n})</button>`:''};
+const secBar=()=>{const wn=S.watch.filter(x=>x.status==='plan').length,bn=(S.buy||[]).filter(x=>!x.done).length,tn=S.tasks.filter(t=>!t.done&&t.type==='day'&&t.date<=addDays(today(),1)).length;
+  return `<div class="seg sec">${[['tasks','Задачи',tn],['buy','Купить',bn],['watch','Посмотреть',wn]].map(([k,l,n])=>`<button class="${V.sec===k?'on':''}" data-act="sec" data-v="${k}">${l}${n?`<b>${n}</b>`:''}</button>`).join('')}</div>`};
+/* ---------- список покупок ---------- */
+function buyItem(x){const st=storeOf(x.store);return `<div class="task${x.done?' dn':''}"><button class="cb${x.done?' on':''}" data-act="tglBuy" data-id="${x.id}">${x.done?'✓':''}</button><div class="tt" data-act="ebuy" data-id="${x.id}">${esc(x.title)}${x.qty?`<small style="color:var(--mu)">${esc(x.qty)}</small>`:''}</div></div>`}
+function buyView(){
+  const B=S.buy||[],f=V.buyFilter,open=B.filter(x=>!x.done),dn=B.filter(x=>x.done);
+  const has=new Set(open.map(x=>x.store&&storeOf(x.store)?x.store:'none'));
+  if(f!=='all'&&f!=='none'&&!storeOf(f))V.buyFilter='all';
+  const fs=V.buyFilter;
+  const chips=[`<button class="chip${fs==='all'?' on':''}" data-act="bf" data-v="all">Все</button>`].concat(S.stores.filter(st=>has.has(st.id)||fs===st.id).map(st=>`<button class="chip${fs===st.id?' on':''}" data-act="bf" data-v="${st.id}">${esc(st.n)}</button>`),has.has('none')?[`<button class="chip${fs==='none'?' on':''}" data-act="bf" data-v="none">Без магазина</button>`]:[]);
+  let h=secBar()+`<div class="add"><input id="newBuy" class="inp" placeholder="${storeOf(fs)?'Что купить в '+esc(storeOf(fs).n)+'?':'Что нужно купить?'}" maxlength="120" autocomplete="off"><button class="btn pri" data-act="addBuy">+</button></div>`;
+  if(chips.length>1)h+=`<div class="chips" style="margin-bottom:12px">${chips.join('')}</div>`;
+  const vis=x=>fs==='all'||(fs==='none'?!(x.store&&storeOf(x.store)):x.store===fs);
+  const lo=open.filter(vis);
+  if(!lo.length&&!dn.length)return h+`<div class="empty">${open.length?'В этом магазине пока ничего':'Список пуст.<br>Записывай, что нужно купить.'}</div>`;
+  const groups=[];
+  if(fs==='all'){const none=lo.filter(x=>!(x.store&&storeOf(x.store)));if(none.length)groups.push({n:S.stores.some(st=>lo.some(x=>x.store===st.id))?'Без магазина':null,st:null,l:none});S.stores.forEach(st=>{const l=lo.filter(x=>x.store===st.id);if(l.length)groups.push({n:st.n,st,l})})}
+  else if(lo.length)groups.push({n:null,st:null,l:lo});
+  h+=groups.map(g=>`${g.n?`<div class="dg" style="align-items:center"><span style="display:flex;align-items:center;gap:8px">${g.st?stile(g.st,true):''}${esc(g.n)}</span><span>${g.l.length}</span></div>`:''}<div class="card" style="padding:4px 16px">${g.l.map(buyItem).join('')}</div>`).join('');
+  const dv=dn.filter(vis);
+  if(dv.length){h+=`<button class="mini" data-act="togBuy">В корзине · ${dv.length} ${V.buyDone?'▴':'▾'}</button>`;if(V.buyDone)h+=`<div class="card" style="padding:4px 16px">${dv.map(buyItem).join('')}</div><button class="mini" data-act="clearBuy">Очистить купленное</button>`}
+  return h;
+}
+function buySheet(id){
+  const x=(S.buy||[]).find(z=>z.id===id);if(!x)return;
+  sheet(`<h2>Покупка</h2><input id="b_n" class="inp" value="${esc(x.title)}" maxlength="120" autocomplete="off">
+  <label>Количество или заметка</label><input id="b_q" class="inp" value="${esc(x.qty||'')}" maxlength="40" autocomplete="off" placeholder="Например: 2 шт, 1 кг">
+  <label>Магазин</label><div class="chips">${S.stores.map(st=>`<button type="button" class="chip${x.store===st.id?' on':''}" data-act="pickOne" data-g="bst" data-v="${st.id}">${esc(st.n)}</button>`).join('')}</div>
+  <div class="row" style="margin-top:18px"><button class="btn pri grow" data-act="saveBuy" data-id="${id}">Сохранить</button><button class="btn dng" data-act="delBuy" data-id="${id}">Удалить</button></div>`);
+}
 function taskView(){
+  if(V.sec==='buy')return buyView();
+  if(V.sec==='watch')return secBar()+watchView();
   const t0=today(),t1=addDays(t0,1),tab=V.taskTab;
   const openAll=S.tasks.filter(t=>!t.done);
   const cnt=b=>b==='all'?openAll.filter(t=>t.type==='day'&&t.date<=t1).length:b==='today'?openAll.filter(t=>t.type==='day'&&t.date<=t0).length:b==='tomorrow'?openAll.filter(t=>t.type==='day'&&t.date===t1).length:openAll.filter(t=>t.type===b).length;
-  const tabs=[['today','Сегодня'],['tomorrow','Завтра'],['short','Скоро'],['long','Долго'],['all','Все']];
+  const tabs=[['all','Все'],['today','Сегодня'],['tomorrow','Завтра'],['short','Скоро'],['long','Долго']];
   const ph={today:'Что сделать сегодня?',tomorrow:'План на завтра',short:'Краткосрочная задача',long:'Долгосрочная цель',all:'Новая задача (на сегодня)'}[tab];
-  const wn=S.watch.filter(x=>x.status==='plan').length;
-  let h=`<button class="card wlink" data-act="goWatch"><span style="font-size:22px">🍿</span><div class="hm"><div class="nm">Посмотреть</div><div class="sb">${wn?`в планах: ${wn}`:'фильмы, сериалы, аниме, книги, игры'}</div></div><span style="color:var(--mu);font-size:22px">›</span></button><div class="seg">${tabs.map(([k,l])=>`<button class="${tab===k?'on':''}" data-act="tt" data-v="${k}">${l}${cnt(k)?`<b>${cnt(k)}</b>`:''}</button>`).join('')}</div>
+  let h=secBar()+`<div class="seg">${tabs.map(([k,l])=>`<button class="${tab===k?'on':''}" data-act="tt" data-v="${k}">${l}${cnt(k)?`<b>${cnt(k)}</b>`:''}</button>`).join('')}</div>
   <div class="add"><input id="newTask" class="inp" placeholder="${ph}" maxlength="200" autocomplete="off"><button class="btn pri" data-act="addTask">+</button></div>`;
   if(tab==='all'||tab==='today')h+=overdueBtn();
   if(tab==='all'){
@@ -1070,7 +1102,6 @@ function render(){
   let hd='',mn='';
   if(V.tab==='home'){hd=hTitle('Главная',dfull(today()));mn=homeCard()+homeTasks()}
   else if(V.tab==='tasks'){hd=hTitle('Задачи',dfull(today()));mn=taskView()}
-  else if(V.tab==='watch'){const n=S.watch.filter(x=>x.status==='plan').length;hd=`<div class="hd"><button class="ib" data-act="back">‹</button><div class="hdt">Посмотреть<small>${n?`в планах: ${n}`:'твой список'}</small></div><span style="width:38px"></span></div>`;mn=watchView()}
   else if(V.tab==='habits'){
     const h=V.habitId&&S.habits.find(x=>x.id===V.habitId);
     if(h){hd=`<div class="hd"><button class="ib" data-act="back">‹</button><div class="hdt">${esc(h.emoji)} ${esc(h.name)}</div><button class="ib" data-act="eh" data-id="${h.id}">⋯</button></div>`;mn=habitDetail(h)}
@@ -1082,9 +1113,9 @@ function render(){
     mn=expView()+`<button class="fab" data-act="newExp">+</button>`;
   }else{hd=hTitle('Ещё','Настройки и данные');mn=moreView()}
   $('#hdr').innerHTML=hd;$('#main').innerHTML=mn;
-  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===(V.tab==='watch'?'tasks':V.tab)));
+  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===V.tab));
   document.querySelectorAll('.hscroll').forEach(e=>{e.scrollLeft=e.scrollWidth});
-  try{if(tg&&tg.BackButton){((V.tab==='habits'&&V.habitId)||V.tab==='watch')?tg.BackButton.show():tg.BackButton.hide()}}catch(e){}
+  try{if(tg&&tg.BackButton){(V.tab==='habits'&&V.habitId)?tg.BackButton.show():tg.BackButton.hide()}}catch(e){}
   kbSoon();
 }
 $('#nav').innerHTML=NAV.map(([k,l])=>`<button data-act="nav" data-v="${k}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg>${l}</button>`).join('');
@@ -1105,6 +1136,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(
 document.addEventListener('change',e=>{const t=e.target.closest('[data-chg]');if(!t)return;const f=CHG[t.dataset.chg];if(f)f(t,e)});
 document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.id==='newTask')addTask();
+  if(e.key==='Enter'&&e.target.id==='newBuy')ACT.addBuy();
   if(e.key==='Enter'&&e.target.id==='tp_in'){e.preventDefault();ACT.tpDone()}
   if(e.key==='Escape'&&TP)ACT.tpClose();
 });
@@ -1211,6 +1243,14 @@ ACT.pick=t=>{if(t.dataset.lock)return;const g=t.dataset.g;document.querySelector
 /* tasks */
 ACT.tt=t=>{V.taskTab=t.dataset.v;render()};
 ACT.addTask=addTask;
+ACT.addBuy=()=>{const el=$('#newBuy');const title=el.value.trim();if(!title)return;const f=V.buyFilter;S.buy.push({id:uid(),title,done:false,store:storeOf(f)?f:null,created:Date.now()});save();hap();render();const n=$('#newBuy');if(n)n.focus()};
+ACT.tglBuy=t=>{const k=S.buy.find(x=>x.id===t.dataset.id);if(!k)return;k.done=!k.done;k.doneAt=k.done?today():null;hap();save();render()};
+ACT.ebuy=t=>buySheet(t.dataset.id);
+ACT.saveBuy=t=>{const k=S.buy.find(x=>x.id===t.dataset.id);if(!k)return closeSheet();const n=$('#b_n').value.trim();if(!n)return toast('Введи название');k.title=n;k.qty=$('#b_q').value.trim()||null;k.store=gv('bst')||null;save();closeSheet();hap();render()};
+ACT.delBuy=t=>{S.buy=S.buy.filter(x=>x.id!==t.dataset.id);save();closeSheet();render()};
+ACT.bf=t=>{V.buyFilter=t.dataset.v;render()};
+ACT.togBuy=()=>{V.buyDone=!V.buyDone;render()};
+ACT.clearBuy=()=>ask('Удалить все купленные позиции?',()=>{S.buy=S.buy.filter(x=>!x.done);save();render()});
 ACT.tgl=t=>{const k=S.tasks.find(x=>x.id===t.dataset.id);if(!k)return;k.done=!k.done;k.doneAt=k.done?today():null;hap();save();render()};
 ACT.etask=t=>taskSheet(t.dataset.id);
 ACT.togDone=()=>{V.showDone=!V.showDone;render()};
@@ -1295,8 +1335,8 @@ ACT.inc=t=>{const h=S.habits.find(x=>x.id===t.dataset.id);setVal(h,V.habitDate,(
 ACT.dec=t=>{const h=S.habits.find(x=>x.id===t.dataset.id);const n=Math.max(0,(+val(h,V.habitDate)||0)-stepOf(h));setVal(h,V.habitDate,n||null);hap();render()};
 CHG.setnum=t=>{const h=S.habits.find(x=>x.id===t.dataset.id);const n=numVal(t.value);setVal(h,V.habitDate,n==null||n<=0?null:n);render()};
 ACT.oh=t=>{V.habitId=t.dataset.id;render();scrollTo(0,0)};
-ACT.back=()=>{if(V.tab==='watch')V.tab='tasks';else V.habitId=null;render();scrollTo(0,0)};
-ACT.goWatch=()=>{V.tab='watch';render();scrollTo(0,0)};
+ACT.back=()=>{V.habitId=null;render();scrollTo(0,0)};
+ACT.sec=t=>{V.sec=t.dataset.v;render()};
 ACT.newHabit=()=>habitSheet(null);
 ACT.eh=t=>habitSheet(t.dataset.id);
 ACT.starter=()=>{PRESETS.forEach(p=>S.habits.push({id:uid(),created:today(),goal:1,unit:'',target:'23:30',limit:'before',...p}));save();render()};
@@ -1508,7 +1548,7 @@ let pollN=0,lastAct=Date.now();
     poll();
   },Date.now()-lastAct<90000?2000:7000);
 })();
-const VERSION='2026-12-15.1';
+const VERSION='2026-12-15.2';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
