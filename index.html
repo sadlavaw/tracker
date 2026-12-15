@@ -145,6 +145,7 @@ button.inp{text-align:left;font-weight:600;font-variant-numeric:tabular-nums;cur
 .spm{font-size:11px;color:var(--mu);font-weight:400}
 .wrow.hid .wmain{opacity:.45}.wrow.hid .weye{opacity:.6}
 button.wrow.add{padding:11px 0 2px;display:block;text-align:left}
+.xft{display:flex;align-items:center;gap:8px;margin-top:10px}.xft .more{margin:0}.xft .more:not(:only-child){flex:1;text-align:center}
 .more{display:inline-block;margin:10px 0 0;padding:7px 12px;border-radius:10px;background:var(--cell);color:var(--ac);font-weight:600;font-size:13px}
 .car .dots i{width:8px;height:8px;cursor:pointer}
 .car .chead .ib{cursor:pointer}
@@ -759,7 +760,7 @@ function walletSheet(id){
 function xcar(id,sl){
   sl=sl.filter(Boolean);if(!sl.length)return '';
   const i=Math.min(sl.length-1,V.xc[id]||0),x=sl[i];
-  return `<div class="card car" data-car="${id}"><div class="chead"><button class="ib" data-act="xc" data-id="${id}" data-n="-1" aria-label="Назад">‹</button><div class="hdt">${x.t}${x.sub?`<small>${x.sub}</small>`:''}</div><button class="ib" data-act="xc" data-id="${id}" data-n="1" aria-label="Вперёд">›</button></div>${x.h}${x.all?`<button class="more" data-act="full" data-k="${x.all}">Показать все ›</button>`:''}<div class="dots">${sl.map((_,k)=>`<i class="${k===i?'on':''}" data-act="xc" data-id="${id}" data-go="${k}"></i>`).join('')}</div></div>`}
+  return `<div class="card car" data-car="${id}"><div class="chead"><button class="ib" data-act="xc" data-id="${id}" data-n="-1" aria-label="Назад">‹</button><div class="hdt">${x.t}${x.sub?`<small>${x.sub}</small>`:''}</div><button class="ib" data-act="xc" data-id="${id}" data-n="1" aria-label="Вперёд">›</button></div>${x.h}${x.all||x.add?`<div class="xft">${x.add||''}${x.all?`<button class="more" data-act="full" data-k="${x.all}">Показать все ›</button>`:''}</div>`:''}<div class="dots">${sl.map((_,k)=>`<i class="${k===i?'on':''}" data-act="xc" data-id="${id}" data-go="${k}"></i>`).join('')}</div></div>`}
 function xcStep(id,n,go){const el=document.querySelector(`.car[data-car="${id}"]`);const cnt=el?el.querySelectorAll('.dots i').length:1;V.xc[id]=go!=null?go:((V.xc[id]||0)+n+cnt)%cnt;hap();render()}
 const catRow=(k,v,tot)=>{const c=catOf(k);return `<div class="crow"><div class="dot" style="background:color-mix(in srgb,${c.c} 18%,transparent)">${esc(c.e)}</div><div class="grow"><b>${esc(c.n)}</b></div><div class="r">${money(v)}<small>${Math.round(v/tot*100)}%</small></div></div>`};
 const storeRow=(k,v,tot)=>{const st=storeOf(k);return `<div class="crow">${stile(st,true)}<div class="grow"><b>${esc(st.n)}</b></div><div class="r">${money(v)}<small>${Math.round(v/tot*100)}%</small></div></div>`};
@@ -785,7 +786,8 @@ const evRow=ev=>{const st=evStat(ev.id);return `<button class="crow ex" data-act
 const evSorted=()=>[...(S.events||[])].map(ev=>({ev,st:evStat(ev.id)})).sort((a,b)=>(b.st.b||'')<(a.st.b||'')?-1:(b.st.b||'')>(a.st.b||'')?1:0).map(x=>x.ev);
 function eventsCard(){
   if(!(S.events||[]).length)return null;const l=evSorted();
-  return {t:'События',sub:l.length+' шт.',all:l.length>3?'ev':null,h:l.slice(0,3).map(evRow).join('')+`<button class="more" style="margin:6px 0 0" data-act="evSheet" data-id="">＋ Новое событие</button>`};
+  const tot=l.reduce((a,ev)=>a+evStat(ev.id).tot,0);
+  return {t:'События',sub:`${l.length} шт. · ${money(tot)}`,all:l.length>3?'ev':null,add:`<button class="more" data-act="evSheet" data-id="">＋ Новое событие</button>`,h:l.slice(0,3).map(evRow).join('')};
 }
 const evChips=cur=>`<div id="evbox"><div class="chips">${(S.events||[]).map(ev=>`<button type="button" class="chip${cur===ev.id?' on':''}" data-act="pickOne" data-g="ev" data-v="${ev.id}">${esc(ev.e)} ${esc(ev.n)}</button>`).join('')}<button type="button" class="chip" data-act="newEvIn">＋ Событие</button></div><div id="nebox" hidden style="display:none;gap:8px;margin-top:8px"><input id="ne_n" class="inp" maxlength="40" autocomplete="off" placeholder="Например: 🎂 День рождения Юры"><button type="button" class="btn pri" data-act="addEvIn">Добавить</button></div></div>`;
 function eventSheet(id){
@@ -1506,7 +1508,7 @@ let pollN=0,lastAct=Date.now();
     poll();
   },Date.now()-lastAct<90000?2000:7000);
 })();
-const VERSION='2026-12-01.5';
+const VERSION='2026-12-15.1';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
