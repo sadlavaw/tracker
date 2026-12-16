@@ -1286,10 +1286,10 @@ function moreView(){
    <div class="note">Логотипы подставляются из твоих картинок: нажми «Логотип» и выбери файл или скриншот. Пока логотипа нет, магазин показывается плиткой с буквами.</div></div>
   <div class="card"><h3>Данные</h3>
    ${(cs()||API_URL&&inTG)?`<button class="btn pri full" data-act="cloudSync" style="margin-top:0">🔄 Синхронизировать</button><div class="note" id="syncinfo" style="margin-top:8px">${esc(syncInfo())}</div>${cs()?`<div class="row"><button class="btn grow" data-act="cloudSave">☁️ В облако Telegram</button><button class="btn grow" data-act="cloudRestore">Из облака Telegram</button></div>`:''}<div class="note">Синхронизация идёт сама: изменения отправляются через долю секунды, другое устройство подхватывает их за несколько секунд. Если данные менялись на двух устройствах, они объединяются. Удаления при таком объединении могут вернуться.</div>`:''}
-   <div class="row"><button class="btn grow" data-act="copyExp">Копировать экспорт</button><button class="btn grow" data-act="dlExp">Скачать файл</button></div>
+   <div class="row"><button class="btn grow" data-act="copyExp">Копировать копию</button><button class="btn grow" data-act="dlExp">${API_URL&&inTG&&tg.initData?'Копия в чат с ботом':'Скачать копию'}</button></div>
    <button class="btn full" data-act="impSheet">Импорт данных</button>
    <button class="btn dng full" data-act="reset">Стереть всё</button>
-   <div class="note">Всё хранится на этом устройстве (localStorage). ${inTG?'':'Открыто вне Telegram — облачной копии нет. '}Периодически делай экспорт — это единственная гарантия, что данные не пропадут.</div></div>`;
+   <div class="note">Всё хранится на этом устройстве (localStorage). ${inTG?'':'Открыто вне Telegram — облачной копии нет. '}Периодически делай резервную копию («Копия в чат с ботом»): в ней все данные, логотипы и настройки, её можно вернуть кнопкой «Импорт данных».</div></div>`;
 }
 
 /* ---------- render ---------- */
@@ -1714,17 +1714,34 @@ ACT.newCat=()=>sheet(`<h2>Новая категория</h2><div class="row"><in
 ACT.saveCat=()=>{const n=$('#f_n').value.trim();if(!n)return toast('Введи название');S.cats.push({id:uid(),n,e:$('#f_e').value.trim()||'🏷️',c:SW[S.cats.length%SW.length]});save();closeSheet();render()};
 ACT.delCat=t=>{if(S.cats.length<=1)return toast('Нужна хотя бы одна категория');ask('Удалить категорию? Старые траты отобразятся как «Другое».',()=>{S.cats=S.cats.filter(c=>c.id!==t.dataset.id);save();render()})};
 function fallbackCopy(s){const a=document.createElement('textarea');a.value=s;document.body.appendChild(a);a.select();try{document.execCommand('copy');toast('Скопировано')}catch(e){toast('Не удалось скопировать')}a.remove()}
-ACT.copyExp=()=>{const s=JSON.stringify(S);if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(s).then(()=>toast('Скопировано'),()=>fallbackCopy(s));else fallbackCopy(s)};
-ACT.dlExp=()=>{try{const b=new Blob([JSON.stringify(S)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`life-tracker-${today()}.json`;document.body.appendChild(a);a.click();a.remove()}catch(e){toast('Скачивание недоступно — используй копирование')}};
-ACT.impSheet=()=>sheet(`<h2>Импорт</h2><div class="sub" style="margin:-8px 0 10px">Вставь JSON или выбери файл. Текущие данные будут заменены.</div>
-  <textarea id="f_imp" class="inp" placeholder="{...}"></textarea><input id="f_file" type="file" accept=".json,application/json" data-chg="impFile" style="margin-top:10px;width:100%">
-  <button class="btn pri full" data-act="doImp" style="margin-top:14px">Импортировать</button>`);
+const bkCounts=d=>({tasks:d.tasks.length,habits:d.habits.length,expenses:d.expenses.length,ops:(d.ops||[]).length,wallets:d.wallets.length,stores:d.stores.length,events:(d.events||[]).length,buy:(d.buy||[]).length,watch:(d.watch||[]).length,people:(d.people||[]).length});
+const backupObj=()=>({app:'life-tracker',format:1,appVersion:VERSION,exportedAt:new Date().toISOString(),counts:bkCounts(S),data:S});
+const backupText=()=>JSON.stringify(backupObj());
+const bkName=()=>`life-tracker-backup-${today()}.json`;
+ACT.copyExp=()=>{const s=backupText();if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(s).then(()=>toast('Копия скопирована'),()=>fallbackCopy(s));else fallbackCopy(s)};
+ACT.dlExp=()=>{
+  if(API_URL&&inTG&&tg.initData){
+    toast('Отправляю…');
+    srvFetch('/api/export',{method:'POST',body:JSON.stringify({name:bkName(),text:backupText()})}).then(r=>{if(r.ok)toast('Копия отправлена в чат с ботом');else if(r.status===404)toast('Обнови бота (деплой), либо используй копирование');else toast('Не вышло отправить, используй копирование')},()=>toast('Нет связи, используй копирование'));
+    return}
+  try{const b=new Blob([backupText()],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=bkName();document.body.appendChild(a);a.click();a.remove()}catch(e){toast('Скачивание недоступно — используй копирование')}};
+ACT.impSheet=()=>{let prev=null;try{prev=localStorage.getItem('lifetracker.prev')}catch(e){}
+  sheet(`<h2>Восстановление из копии</h2><div class="sub" style="margin:-8px 0 10px">Выбери файл резервной копии (.json) или вставь её текст. Текущие данные будут заменены; перед этим я сохраню их, и замену можно отменить.</div>
+  <textarea id="f_imp" class="inp" placeholder="{...}"></textarea><input id="f_file" type="file" accept=".json,application/json,text/plain" data-chg="impFile" style="margin-top:10px;width:100%">
+  <button class="btn pri full" data-act="doImp" style="margin-top:14px">Восстановить</button>${prev?'<button class="btn full" data-act="undoImp" style="margin-top:8px">Вернуть данные до последнего импорта</button>':''}`)};
 CHG.impFile=t=>{const f=t.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('#f_imp').value=r.result};r.readAsText(f)};
+const bkDesc=c=>`трат: ${c.expenses}, задач: ${c.tasks}, привычек: ${c.habits}, кошельков: ${c.wallets}, магазинов: ${c.stores}`;
 ACT.doImp=()=>{
   let o;try{o=JSON.parse($('#f_imp').value)}catch(e){return toast('Это не похоже на JSON')}
+  if(o&&o.app==='life-tracker'&&o.data)o=o.data;
   if(!valid(o))return toast('Неверный формат данных');
-  ask('Заменить текущие данные импортированными?',()=>{S=o;save();closeSheet();render();toast('Импортировано')});
+  ask(`Заменить текущие данные копией? В копии — ${bkDesc(bkCounts(o))}. Сейчас — ${bkDesc(bkCounts(S))}.`,()=>{
+    try{localStorage.setItem('lifetracker.prev',JSON.stringify(S))}catch(e){}
+    S=o;save();closeSheet();render();toast('Данные восстановлены')});
 };
+ACT.undoImp=()=>{let p=null;try{p=JSON.parse(localStorage.getItem('lifetracker.prev'))}catch(e){}
+  if(!p||!valid(p))return toast('Нечего возвращать');
+  ask('Вернуть данные, которые были до последнего импорта?',()=>{S=p;save();closeSheet();render();toast('Возвращено')})};
 ACT.idea=()=>{
   const body=encodeURIComponent('## Что изменить или добавить\n\n\n## Зачем / как должно работать\n\n');
   const url='https://github.com/sadlavaw/tracker/issues/new?title='+encodeURIComponent('')+'&body='+body;
@@ -1787,7 +1804,7 @@ let pollN=0,lastAct=Date.now();
     poll();
   },Date.now()-lastAct<90000?2000:7000);
 })();
-const VERSION='2026-12-16.6';
+const VERSION='2026-12-16.7';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}

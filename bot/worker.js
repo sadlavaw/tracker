@@ -204,7 +204,7 @@ async function onApi(request, env, url) {
   if (url.pathname === '/api/export' && request.method === 'POST') {
     let body = {};
     try { body = await request.json(); } catch (_) {}
-    if (typeof body.text !== 'string' || !body.text || body.text.length > 1500000) return json({ error: 'bad request' }, 400, cors);
+    if (typeof body.text !== 'string' || !body.text || body.text.length > 8000000) return json({ error: 'bad request' }, 400, cors);
     const name = String(body.name || 'export.md').replace(/[^\w.\-]+/g, '_').slice(0, 60) || 'export.md';
     const fd = new FormData();
     fd.append('chat_id', String(env.OWNER_ID));
