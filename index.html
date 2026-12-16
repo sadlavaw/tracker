@@ -970,7 +970,7 @@ function fChips(){
 }
 function expToolbar(){const n=nFilt();
   return `<div class="ftool"><label class="fsearch"><span>🔍</span><input id="fq" placeholder="Поиск по тратам" value="${esc(V.f.q)}" autocomplete="off"></label><button class="fbtn${n?' on':''}" data-act="fopen">⚙ Фильтры${n?`<b>${n}</b>`:''}</button></div><div id="fch">${fChips()}</div>
-  <div class="fhead"><h3>Операции</h3><button class="fsort" data-act="fsort">⇅ ${SORTN[V.f.sort]||SORTN.new}</button></div>`}
+  <div class="fhead"><h3>Операции</h3><span style="display:flex;gap:14px"><button class="fsort" data-act="xport">⬇ Экспорт</button><button class="fsort" data-act="fsort">⇅ ${SORTN[V.f.sort]||SORTN.new}</button></span></div>`}
 function fItems(){
   const F=V.f,out=[],q=F.q.trim().toLowerCase(),min=+F.min||0,max=+F.max||0;
   const inScope=d=>F.all||d.startsWith(V.month);
@@ -1052,6 +1052,53 @@ function expView(){
   }
   return h+expToolbar()+`<div id="xlist">${expListHtml()}</div>`;
 }
+/* ---------- экспорт расходов (текст для нейросети) ---------- */
+function expExportText(m){
+  const all=m==='all',inP=d=>all||d.startsWith(m),end=all?'9999-12-31':m+'-31';
+  const n2=x=>String(Math.round(x*100)/100),clean=t=>String(t==null?'':t).replace(/[|\n\r]+/g,' / ').trim();
+  const ord=(a,b)=>a.date<b.date?-1:a.date>b.date?1:((a.ts||0)-(b.ts||0));
+  LM=ledgerMap();
+  const E=S.expenses.filter(e=>inP(e.date)).sort(ord),O=(S.ops||[]).filter(o=>inP(o.date)).sort(ord);
+  const tot=E.reduce((a,e)=>a+e.amount,0),mine=sumE(E);
+  const grp=(fn)=>{const r={};E.forEach(e=>{const k=fn(e);if(k)r[k]=(r[k]||0)+my(e)});return Object.entries(r).sort((a,b)=>b[1]-a[1])};
+  const pct=v=>mine?Math.round(v/mine*100)+'%':'';
+  const cur=S.set.cur;
+  const wAt=w=>{let b=+w.base||0;S.expenses.forEach(e=>{if(e.acc===w.id&&!e.nb&&!(e.sp&&e.sp.by!=='me')&&e.date<=end)b-=e.amount});S.settle.forEach(t=>{if(t.acc===w.id&&t.date<=end)b+=t.amt});(S.ops||[]).forEach(o=>{if(o.nb||o.date>end)return;if(o.t==='in'&&o.acc===w.id)b+=o.amt;else if(o.t==='tr'){if(o.acc===w.id)b-=o.amt;if(o.to===w.id)b+=o.amt}});return b};
+  const L=[];
+  L.push(`# Расходы: ${all?'всё время':MONN[+m.slice(5)-1]+' '+m.slice(0,4)}`);
+  L.push(`Валюта: ${cur}. Суммы с точкой как десятичным разделителем. Даты ГГГГ-ММ-ДД. «Моя доля» — сколько потратил именно я (для общих трат это доля после деления), «Баланс» — остаток кошелька после операции.`);
+  L.push(`Трат: ${E.length}. Всего списано/уплачено: ${n2(tot)}. Моя доля (реально потрачено мной): ${n2(mine)}.`);
+  if(!all&&E.length){const dd=new Set(E.map(e=>e.date)).size;L.push(`Дней с тратами: ${dd}. Среднее за день с тратами: ${n2(mine/dd)}.`)}
+  L.push('');L.push('## По категориям (моя доля)');
+  grp(e=>catOf(e.cat).n).forEach(([k,v])=>L.push(`- ${clean(k)}: ${n2(v)} (${pct(v)})`));
+  const bs=grp(e=>storeOf(e.store)&&storeOf(e.store).n);
+  if(bs.length){L.push('');L.push('## По магазинам (моя доля)');bs.forEach(([k,v])=>L.push(`- ${clean(k)}: ${n2(v)} (${pct(v)})`))}
+  const be=grp(e=>evOf(e.ev)&&evOf(e.ev).n);
+  if(be.length){L.push('');L.push('## По событиям (моя доля)');be.forEach(([k,v])=>L.push(`- ${clean(k)}: ${n2(v)}`))}
+  L.push('');L.push(`## Кошельки (остаток на ${all?'сегодня':'конец периода'})`);
+  S.wallets.forEach(w=>L.push(`- ${clean(w.n)}: ${n2(wAt(w))}${w.hide?' (скрыт из общей суммы)':''}`));
+  L.push('');L.push('## Траты');
+  L.push('Дата | Сумма | Моя доля | Категория | Название | Магазин | Количество | Кошелёк | Баланс после | Событие | Общая трата');
+  E.forEach(e=>{const w=walletOf(e.acc),st=storeOf(e.store),ev=evOf(e.ev),sp=e.sp&&e.sp.w&&e.sp.w.length?e.sp:null;
+    const b=w&&!e.nb?LM[e.id+'@'+e.acc]:null;
+    L.push([e.date,n2(e.amount),n2(my(e)),clean(catOf(e.cat).n),clean(e.note),clean(st&&st.n),clean(qtyStr(e)),clean(w?w.n+(e.nb?' (баланс не менялся)':''):''),b!=null?n2(b):'',clean(ev&&ev.n),sp?clean(`÷${sp.w.length+1}, платил ${sp.by==='me'?'я':pname(sp.by)}, с: ${sp.w.map(pname).join(', ')}`):''].join(' | '))});
+  if(O.length){L.push('');L.push('## Доходы и переводы');L.push('Дата | Тип | Сумма | Откуда/Куда | Заметка | Менял баланс');
+    O.forEach(o=>L.push([o.date,o.t==='in'?'доход':'перевод',n2(o.amt),clean(o.t==='in'?'→ '+((walletOf(o.acc)||{}).n||'?'):((walletOf(o.acc)||{}).n||'?')+' → '+((walletOf(o.to)||{}).n||'?')),clean(o.note),o.nb?'нет':'да'].join(' | ')))}
+  if(S.people.length&&(all||m>=today().slice(0,7))){L.push('');L.push('## Долги по общим тратам (на сегодня)');
+    S.people.forEach(p=>{const b=debtBal(p.id);L.push(`- ${clean(p.n)}: ${b>0?'должен мне '+n2(b):b<0?'я должен '+n2(-b):'квиты'}`)})}
+  return L.join('\n');
+}
+function exportSheet(){
+  const m=V.month;
+  sheet(`<div class="shh"><h2>Экспорт расходов</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb">
+  <div class="sub">Текст в удобном для нейросети виде: итоги, категории, магазины и таблица всех трат с остатками.</div>
+  <label>Месяц</label><input id="x_m" class="inp" type="month" value="${m}" data-chg="xmonth">
+  <div class="chips" style="margin-top:8px"><button type="button" class="chip" data-act="xall">Всё время</button></div>
+  <label>Предпросмотр</label><textarea id="x_t" class="inp" readonly style="height:170px;font:12px/1.35 ui-monospace,Menlo,monospace;white-space:pre"></textarea></div>
+  <div class="sfoot"><button class="btn pri grow" data-act="xcopy">Копировать</button><button class="btn" data-act="xdl">Скачать .md</button></div>`,()=>xRefresh(),'sh2');
+}
+const xMonth=()=>document.querySelector('.sh [data-act="xall"].on')?'all':($('#x_m').value||V.month);
+function xRefresh(){const t=$('#x_t');if(t)t.value=expExportText(xMonth())}
 /* ---------- доходы и переводы ---------- */
 function opSheet(id,kind){
   const o=id?(S.ops||[]).find(x=>x.id===id):null;if(id&&!o)return;
@@ -1544,6 +1591,10 @@ ACT.saveOp=t=>{
   V.month=o.date.slice(0,7);save();closeSheet();hap();render()};
 ACT.delOp=t=>ask('Удалить операцию? Остатки кошельков пересчитаются.',()=>{S.ops=S.ops.filter(x=>x.id!==t.dataset.id);save();closeSheet();render()});
 ACT.fopen=()=>filterSheet();
+ACT.xport=()=>exportSheet();
+ACT.xall=t=>{t.classList.toggle('on');xRefresh();hap()};
+ACT.xcopy=()=>{const s=expExportText(xMonth());if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(s).then(()=>toast('Скопировано'),()=>fallbackCopy(s));else fallbackCopy(s)};
+ACT.xdl=()=>{try{const m=xMonth(),b=new Blob([expExportText(m)],{type:'text/markdown'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`expenses-${m}.md`;document.body.appendChild(a);a.click();a.remove()}catch(e){toast('Скачивание недоступно — используй копирование')}};
 ACT.chk=t=>{const k=t.dataset.k;V.chk[k]=!V.chk[k];const x=$('#xlist');if(x)x.innerHTML=expListHtml()};
 ACT.fsort=()=>sheet(`<div class="shh"><h2>Сортировка</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb"><div class="chips" style="flex-direction:column">${Object.entries(SORTN).map(([k,l])=>`<button type="button" class="chip${V.f.sort===k?' on':''}" data-act="fsortset" data-v="${k}" style="text-align:left;padding:13px 14px">${l}</button>`).join('')}</div></div>`,null,'sh2');
 ACT.fsortset=t=>{V.f.sort=t.dataset.v;closeSheet();render()};
@@ -1649,6 +1700,7 @@ CHG.logoFile=t=>{
   img.onerror=()=>{URL.revokeObjectURL(url);toast('Не удалось прочитать картинку')};
   img.src=url;t.value='';
 };
+CHG.xmonth=()=>xRefresh();
 CHG.cur=t=>{S.set.cur=t.value.trim()||'€';save();render()};
 CHG.budget=t=>{const n=numVal(t.value);S.set.budget=n>0?n:0;save();render()};
 ACT.newCat=()=>sheet(`<h2>Новая категория</h2><div class="row"><input id="f_e" class="inp emo" maxlength="4" value="🏷️"><input id="f_n" class="inp grow" placeholder="Название" maxlength="24"></div>
@@ -1729,7 +1781,7 @@ let pollN=0,lastAct=Date.now();
     poll();
   },Date.now()-lastAct<90000?2000:7000);
 })();
-const VERSION='2026-12-16.4';
+const VERSION='2026-12-16.5';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
