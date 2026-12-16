@@ -1095,7 +1095,7 @@ function exportSheet(){
   <label>Месяц</label><input id="x_m" class="inp" type="month" value="${m}" data-chg="xmonth">
   <div class="chips" style="margin-top:8px"><button type="button" class="chip" data-act="xall">Всё время</button></div>
   <label>Предпросмотр</label><textarea id="x_t" class="inp" readonly style="height:170px;font:12px/1.35 ui-monospace,Menlo,monospace;white-space:pre"></textarea></div>
-  <div class="sfoot"><button class="btn pri grow" data-act="xcopy">Копировать</button><button class="btn" data-act="xdl">Скачать .md</button></div>`,()=>xRefresh(),'sh2');
+  <div class="sfoot"><button class="btn pri grow" data-act="xcopy">Копировать</button><button class="btn" data-act="xdl">${API_URL&&inTG&&tg.initData?'В чат с ботом':'Скачать .md'}</button></div>`,()=>xRefresh(),'sh2');
 }
 const xMonth=()=>document.querySelector('.sh [data-act="xall"].on')?'all':($('#x_m').value||V.month);
 function xRefresh(){const t=$('#x_t');if(t)t.value=expExportText(xMonth())}
@@ -1594,7 +1594,13 @@ ACT.fopen=()=>filterSheet();
 ACT.xport=()=>exportSheet();
 ACT.xall=t=>{t.classList.toggle('on');xRefresh();hap()};
 ACT.xcopy=()=>{const s=expExportText(xMonth());if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(s).then(()=>toast('Скопировано'),()=>fallbackCopy(s));else fallbackCopy(s)};
-ACT.xdl=()=>{try{const m=xMonth(),b=new Blob([expExportText(m)],{type:'text/markdown'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`expenses-${m}.md`;document.body.appendChild(a);a.click();a.remove()}catch(e){toast('Скачивание недоступно — используй копирование')}};
+ACT.xdl=()=>{
+  const m=xMonth();
+  if(API_URL&&inTG&&tg.initData){
+    toast('Отправляю…');
+    srvFetch('/api/export',{method:'POST',body:JSON.stringify({name:`expenses-${m}.md`,text:expExportText(m)})}).then(r=>{if(r.ok)toast('Файл отправлен в чат с ботом');else if(r.status===404)toast('Обнови бота (деплой), либо используй копирование');else toast('Не вышло отправить, используй копирование')},()=>toast('Нет связи, используй копирование'));
+    return}
+  try{const m=xMonth(),b=new Blob([expExportText(m)],{type:'text/markdown'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`expenses-${m}.md`;document.body.appendChild(a);a.click();a.remove()}catch(e){toast('Скачивание недоступно — используй копирование')}};
 ACT.chk=t=>{const k=t.dataset.k;V.chk[k]=!V.chk[k];const x=$('#xlist');if(x)x.innerHTML=expListHtml()};
 ACT.fsort=()=>sheet(`<div class="shh"><h2>Сортировка</h2><button class="ib" data-act="close" aria-label="Закрыть">✕</button></div><div class="shb"><div class="chips" style="flex-direction:column">${Object.entries(SORTN).map(([k,l])=>`<button type="button" class="chip${V.f.sort===k?' on':''}" data-act="fsortset" data-v="${k}" style="text-align:left;padding:13px 14px">${l}</button>`).join('')}</div></div>`,null,'sh2');
 ACT.fsortset=t=>{V.f.sort=t.dataset.v;closeSheet();render()};
@@ -1781,7 +1787,7 @@ let pollN=0,lastAct=Date.now();
     poll();
   },Date.now()-lastAct<90000?2000:7000);
 })();
-const VERSION='2026-12-16.5';
+const VERSION='2026-12-16.6';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}

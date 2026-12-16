@@ -201,6 +201,17 @@ async function onApi(request, env, url) {
     await env.DB.prepare('DELETE FROM inbox WHERE id <= ?').bind(upTo).run();
     return json({ ok: true }, 200, cors);
   }
+  if (url.pathname === '/api/export' && request.method === 'POST') {
+    let body = {};
+    try { body = await request.json(); } catch (_) {}
+    if (typeof body.text !== 'string' || !body.text || body.text.length > 1500000) return json({ error: 'bad request' }, 400, cors);
+    const name = String(body.name || 'export.md').replace(/[^\w.\-]+/g, '_').slice(0, 60) || 'export.md';
+    const fd = new FormData();
+    fd.append('chat_id', String(env.OWNER_ID));
+    fd.append('document', new Blob([body.text], { type: 'text/markdown' }), name);
+    const r = await fetch(`${env.TG_API || 'https://api.telegram.org'}/bot${env.BOT_TOKEN}/sendDocument`, { method: 'POST', body: fd });
+    return json({ ok: r.ok }, r.ok ? 200 : 502, cors);
+  }
   if (url.pathname === '/api/state') {
     await ensureState(env);
     if (request.method === 'GET') {
