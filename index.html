@@ -821,11 +821,14 @@ const walletSpent=w=>S.expenses.reduce((a,e)=>e.acc===w.id&&!e.nb&&!(e.sp&&e.sp.
 function ledgerMap(){
   const m={};
   S.wallets.forEach(w=>{
-    const ev=[],push=(id,x,i,dl)=>ev.push({id,d:x.date,t:x.ts||0,i,dl});
-    S.expenses.forEach((e,i)=>{if(e.acc===w.id&&!e.nb&&!(e.sp&&e.sp.by!=='me'))push(e.id,e,i,-e.amount)});
+    const ev=[],push=(id,x,i,dl,g)=>ev.push({id,d:x.date,t:x.ts||0,i,dl,g});
+    S.expenses.forEach((e,i)=>{if(e.acc===w.id&&!e.nb&&!(e.sp&&e.sp.by!=='me'))push(e.id,e,i,-e.amount,e.store&&storeOf(e.store)?e.date+'|'+e.store:null)});
     S.settle.forEach((x,i)=>{if(x.acc===w.id)push(x.id,x,1e6+i,x.amt)});
     (S.ops||[]).forEach((o,i)=>{if(o.nb)return;if(o.t==='in'){if(o.acc===w.id)push(o.id,o,2e6+i,o.amt)}else if(o.t==='tr'){if(o.acc===w.id)push(o.id+'@f',o,2e6+i,-o.amt);if(o.to===w.id)push(o.id+'@t',o,2e6+i,o.amt)}});
-    ev.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:(a.t-b.t)||(a.i-b.i));
+    /* позиции одного чека (магазин + день) идут подряд, чтобы остаток после чека был честным */
+    const gm={};ev.forEach(x=>{if(x.g){const o=gm[x.g];if(!o)gm[x.g]={t:x.t,i:x.i};else{o.t=Math.min(o.t,x.t);o.i=Math.min(o.i,x.i)}}});
+    ev.forEach(x=>{const o=x.g&&gm[x.g];x.gt=o?o.t:x.t;x.gi=o?o.i:x.i});
+    ev.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:(a.gt-b.gt)||(a.gi-b.gi)||(a.t-b.t)||(a.i-b.i));
     let b=+w.base||0;ev.forEach(x=>{b+=x.dl;m[x.id+'@'+w.id]=Math.round(b*100)/100});
   });
   return m;
@@ -1011,7 +1014,7 @@ function dayCards(l,row){
     if(!k||cnt[k]<2){plain.push(row(it));return}
     if(done.has(k))return;done.add(k);flush();
     const gl=l.filter(x=>key(x)===k),st=storeOf(it.x.store),tot=gl.reduce((a,x)=>a+x.x.amount,0),mine=sumE(gl.map(x=>x.x)),col=!!V.chk[k];
-    const last=gl.reduce((a,x)=>(x.t-a.t)||(x.i-a.i)>0?x:a,gl[0]).x,w=walletOf(last.acc),b=w&&!last.nb?LM[last.id+'@'+last.acc]:null;
+    const last=gl.reduce((a,x)=>x.t>a.t||(x.t===a.t&&x.i>a.i)?x:a,gl[0]).x,w=walletOf(last.acc),b=w&&!last.nb?LM[last.id+'@'+last.acc]:null;
     out.push(`<div class="card rcp${col?' col':''}"><button class="chkh" data-act="chk" data-k="${esc(k)}">${stile(st,true)}<div class="grow" style="flex:1;min-width:0"><b>${esc(st.n)}</b><div class="sub">${plur(gl.length,'позиция','позиции','позиций')}${w&&b!=null?' · '+esc(w.e||w.n)+' остаток '+money(b):w?' · '+esc((w.e||'')+' '+w.n):''}</div></div><div class="chkt"><b>${money(Math.round(tot*100)/100)}</b>${Math.abs(mine-tot)>.004?`<small class="spm">твоя доля ${money(Math.round(mine*100)/100)}</small>`:''}<span class="chev">${col?'▾ развернуть':'▴ свернуть'}</span></div></button>${col?'':gl.map(x=>expRow(x.x,false,true)).join('')}</div>`);
   });
   flush();return out.join('');
@@ -1726,7 +1729,7 @@ let pollN=0,lastAct=Date.now();
     poll();
   },Date.now()-lastAct<90000?2000:7000);
 })();
-const VERSION='2026-12-16.3';
+const VERSION='2026-12-16.4';
 try{if(window.fetch)fetch('version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
   if(j&&j.v&&j.v!==VERSION&&location.search.indexOf('v='+encodeURIComponent(j.v))<0)location.replace(location.pathname+'?v='+encodeURIComponent(j.v));
 }).catch(()=>{})}catch(e){}
